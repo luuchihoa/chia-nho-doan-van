@@ -46,6 +46,12 @@
       </div>
 
       <div class="flex items-center gap-2">
+        <button id="btn-open-dict" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 dark:hover:bg-purple-900 border border-purple-200 dark:border-purple-800 rounded-lg transition-colors" title="Bảng tra cứu & thay thế từ tự động">
+          <i data-lucide="book-a" class="w-4 h-4 text-purple-600 dark:text-purple-400"></i>
+          <span>Bảng đổi từ</span>
+          <span id="dict-count-badge" class="px-1.5 py-0.2 bg-purple-600 text-white rounded-full text-[10px] font-bold">12</span>
+        </button>
+
         <button id="btn-load-sample" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">
           <i data-lucide="file-text" class="w-4 h-4"></i>
           <span>Văn bản mẫu</span>
@@ -138,6 +144,13 @@
 
       <!-- Advanced Checkbox Options -->
       <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-4 text-xs">
+        <label class="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 select-none">
+          <input type="checkbox" id="opt-enable-dict" checked class="rounded text-purple-600 focus:ring-purple-500">
+          <span class="font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1">
+            <i data-lucide="book-a" class="w-3.5 h-3.5"></i>
+            <span>Bật Bảng đổi từ tự động (ít-ra-en ➔ ít ra ên,...)</span>
+          </span>
+        </label>
         <label class="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 select-none">
           <input type="checkbox" id="opt-remove-hyphens" checked class="rounded text-indigo-600 focus:ring-indigo-500">
           <span class="font-medium text-indigo-600 dark:text-indigo-400">Chuyển từ gạch nối thành dấu cách (Dơ-rúp-ba-ven ➔ Dơ rúp ba ven)</span>
@@ -335,6 +348,93 @@
           <span><strong id="modal-paragraphs" class="text-emerald-600 dark:text-emerald-400 font-bold">0</strong> đoạn</span>
         </div>
         <span class="text-slate-400 text-[11px]">Nhấn <kbd class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded text-[10px] text-slate-600 dark:text-slate-300">Esc</kbd> hoặc bấm dấu ✕ để đóng</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dictionary / Word Replacement Modal -->
+  <div id="dict-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex-col items-center justify-center p-3 sm:p-6 transition-all duration-200 opacity-0">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-2xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+            <i data-lucide="book-a" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-900 dark:text-white text-base">Bảng Tra Cứu & Đổi Từ Tự Động</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Tự động tìm và thay thế các từ phiên âm theo danh sách (ví dụ: ít-ra-en ➔ ít ra ên)</p>
+          </div>
+        </div>
+        <button id="dict-modal-close" class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition" title="Đóng (Esc)">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Add New Pair Form -->
+      <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-purple-50/30 dark:bg-purple-950/20">
+        <div class="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2 flex items-center gap-1.5">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-purple-500"></i>
+          <span>Thêm cặp từ mới vào bảng</span>
+        </div>
+        <form id="dict-add-form" class="flex flex-col sm:flex-row gap-2">
+          <input type="text" id="dict-input-from" placeholder="Từ gốc (vd: ít-ra-en)" class="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-none" required>
+          <div class="hidden sm:flex items-center justify-center text-slate-400 px-1">
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </div>
+          <input type="text" id="dict-input-to" placeholder="Từ thay thế (vd: ít ra ên)" class="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-none" required>
+          <button type="submit" class="inline-flex items-center justify-center gap-1 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-xl text-xs font-medium transition shadow-sm whitespace-nowrap">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Thêm từ</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Search & Toolbar -->
+      <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-white dark:bg-slate-900">
+        <div class="relative flex-1 max-w-xs">
+          <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
+          <input type="text" id="dict-search" placeholder="Tìm kiếm từ..." class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-none">
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="dict-btn-reset" class="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition" title="Khôi phục danh sách từ mặc định">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>Mặc định</span>
+          </button>
+          <button id="dict-btn-clear" class="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition" title="Xóa toàn bộ từ">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Xóa hết</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Table Content -->
+      <div class="flex-1 overflow-y-auto p-4 bg-slate-50/50 dark:bg-slate-950/40">
+        <div class="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase text-[10px] tracking-wider">
+              <tr>
+                <th class="px-4 py-2.5">Từ gốc (Cần đổi)</th>
+                <th class="px-4 py-2.5">Đổi thành</th>
+                <th class="px-4 py-2.5 text-right w-16">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="dict-table-body" class="divide-y divide-slate-100 dark:divide-slate-800">
+              <!-- Rendered via JS -->
+            </tbody>
+          </table>
+          <div id="dict-empty-state" class="hidden p-8 text-center text-slate-400 text-xs">
+            Chưa có từ nào trong bảng hoặc không tìm thấy kết quả phù hợp.
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <span>Tổng cộng: <strong id="dict-total-count" class="text-purple-600 dark:text-purple-400 font-bold">0</strong> từ</span>
+        <button id="dict-btn-done" class="px-4 py-1.5 bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white rounded-lg font-medium transition text-xs">
+          Hoàn tất & Áp dụng
+        </button>
       </div>
     </div>
   </div>

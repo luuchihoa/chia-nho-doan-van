@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   
   // Checkboxes
   const liveUpdate = document.getElementById('live-update');
+  const optEnableDict = document.getElementById('opt-enable-dict');
   const optRemoveHyphens = document.getElementById('opt-remove-hyphens');
   const optBreakCommas = document.getElementById('opt-break-commas');
   const optCleanSpaces = document.getElementById('opt-clean-spaces');
@@ -28,7 +29,22 @@ document.addEventListener('DOMContentLoaded', () => {
   const outWords = document.getElementById('out-words');
   const outParagraphs = document.getElementById('out-paragraphs');
 
-  // Buttons
+  // Buttons & Modals
+  const btnOpenDict = document.getElementById('btn-open-dict');
+  const dictCountBadge = document.getElementById('dict-count-badge');
+  const dictModal = document.getElementById('dict-modal');
+  const dictModalClose = document.getElementById('dict-modal-close');
+  const dictAddForm = document.getElementById('dict-add-form');
+  const dictInputFrom = document.getElementById('dict-input-from');
+  const dictInputTo = document.getElementById('dict-input-to');
+  const dictSearch = document.getElementById('dict-search');
+  const dictBtnReset = document.getElementById('dict-btn-reset');
+  const dictBtnClear = document.getElementById('dict-btn-clear');
+  const dictTableBody = document.getElementById('dict-table-body');
+  const dictEmptyState = document.getElementById('dict-empty-state');
+  const dictTotalCount = document.getElementById('dict-total-count');
+  const dictBtnDone = document.getElementById('dict-btn-done');
+
   const btnProcessManual = document.getElementById('btn-process-manual');
   const btnCopy = document.getElementById('btn-copy');
   const copyBtnText = document.getElementById('copy-btn-text');
@@ -42,6 +58,152 @@ document.addEventListener('DOMContentLoaded', () => {
   const toast = document.getElementById('toast');
   const toastMessage = document.getElementById('toast-message');
   const presetButtons = document.querySelectorAll('.preset-btn');
+
+  // Default Replacement Dictionary
+  const DEFAULT_DICTIONARY = [
+    { from: 'ít-ra-en', to: 'ít ra ên' },
+    { from: 'Dơ-rúp-ba-ven', to: 'Dơ rúp ba ven' },
+    { from: 'A-bơ-ra-ham', to: 'A bơ ra ham' },
+    { from: 'Bết-lê-hem', to: 'Bết lê hem' },
+    { from: 'Giê-ru-sa-lem', to: 'Giê ru sa lem' },
+    { from: 'Giê-xu', to: 'Giê su' },
+    { from: 'Đa-vít', to: 'Đa vít' },
+    { from: 'Môi-se', to: 'Môi se' },
+    { from: 'Sa-lô-môn', to: 'Sa lô môn' },
+    { from: 'Phao-lô', to: 'Phao lô' },
+    { from: 'Phi-líp', to: 'Phi líp' },
+    { from: 'Ti-mô-thê', to: 'Ti mô thê' },
+    { from: 'Gia-cốp', to: 'Gia cốp' },
+    { from: 'Ma-ri-a', to: 'Ma ri a' },
+    { from: 'Sa-ma-ri', to: 'Sa ma ri' }
+  ];
+
+  let currentDictionary = [];
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function escapeRegExp(string) {
+    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function updateDictCountBadge() {
+    if (dictCountBadge) dictCountBadge.textContent = currentDictionary.length;
+    if (dictTotalCount) dictTotalCount.textContent = currentDictionary.length;
+  }
+
+  function loadDictionary() {
+    const saved = localStorage.getItem('text_splitter_dictionary');
+    if (saved) {
+      try {
+        currentDictionary = JSON.parse(saved);
+      } catch (e) {
+        currentDictionary = [...DEFAULT_DICTIONARY];
+      }
+    } else {
+      currentDictionary = [...DEFAULT_DICTIONARY];
+    }
+    updateDictCountBadge();
+  }
+
+  function saveDictionary() {
+    localStorage.setItem('text_splitter_dictionary', JSON.stringify(currentDictionary));
+    updateDictCountBadge();
+  }
+
+  function renderDictionaryTable(filter = '') {
+    if (!dictTableBody) return;
+    dictTableBody.innerHTML = '';
+    const q = filter.trim().toLowerCase();
+    const filtered = currentDictionary.filter(p => 
+      p.from.toLowerCase().includes(q) || p.to.toLowerCase().includes(q)
+    );
+
+    if (filtered.length === 0) {
+      if (dictEmptyState) dictEmptyState.classList.remove('hidden');
+    } else {
+      if (dictEmptyState) dictEmptyState.classList.add('hidden');
+      filtered.forEach((pair, idx) => {
+        const originalIndex = currentDictionary.indexOf(pair);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition';
+        tr.innerHTML = `
+          <td class="px-4 py-2.5 font-medium text-slate-800 dark:text-slate-200">${escapeHtml(pair.from)}</td>
+          <td class="px-4 py-2.5 text-purple-600 dark:text-purple-400 font-semibold">${escapeHtml(pair.to)}</td>
+          <td class="px-4 py-2.5 text-right">
+            <button class="btn-delete-pair text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded transition" data-index="${originalIndex}" title="Xóa từ này">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </td>
+        `;
+        dictTableBody.appendChild(tr);
+      });
+    }
+
+    // Attach delete handlers
+    dictTableBody.querySelectorAll('.btn-delete-pair').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const index = parseInt(btn.getAttribute('data-index'));
+        if (!isNaN(index) && index >= 0 && index < currentDictionary.length) {
+          const removed = currentDictionary.splice(index, 1);
+          saveDictionary();
+          renderDictionaryTable(dictSearch ? dictSearch.value : '');
+          triggerProcess();
+          showToast(`Đã xóa từ "${removed[0].from}" khỏi bảng!`);
+        }
+      });
+    });
+
+    updateDictCountBadge();
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function applyDictionaryReplacements(text) {
+    if (!optEnableDict || !optEnableDict.checked || !currentDictionary.length) return text;
+    let result = text;
+    // Sort by length descending so longer words/phrases match first
+    const sorted = [...currentDictionary].sort((a, b) => b.from.length - a.from.length);
+
+    for (const pair of sorted) {
+      if (!pair.from || !pair.to) continue;
+      const escaped = escapeRegExp(pair.from);
+      const regex = new RegExp(escaped, 'gi');
+
+      result = result.replace(regex, (match) => {
+        // Smart case preservation
+        if (match === match.toUpperCase()) {
+          return pair.to.toUpperCase();
+        }
+        if (match[0] === match[0].toUpperCase()) {
+          return pair.to.charAt(0).toUpperCase() + pair.to.slice(1);
+        }
+        return pair.to.toLowerCase();
+      });
+    }
+    return result;
+  }
+
+  function openDictModal() {
+    renderDictionaryTable(dictSearch ? dictSearch.value : '');
+    dictModal.classList.remove('hidden');
+    setTimeout(() => {
+      dictModal.classList.remove('opacity-0');
+      dictModal.classList.add('flex', 'opacity-100');
+    }, 10);
+    document.body.classList.add('overflow-hidden');
+    if (window.lucide) lucide.createIcons();
+  }
+
+  function closeDictModal() {
+    dictModal.classList.remove('opacity-100');
+    dictModal.classList.add('opacity-0');
+    setTimeout(() => {
+      dictModal.classList.add('hidden');
+      dictModal.classList.remove('flex');
+      document.body.classList.remove('overflow-hidden');
+    }, 200);
+  }
 
   // Sample Vietnamese Text
   const sampleText = `Trí tuệ nhân tạo (AI) đang thay đổi cách chúng ta làm việc và sáng tạo nội dung hàng ngày. Tại TP.HCM và Hà Nội, nhiều doanh nghiệp đã ứng dụng công nghệ xử lý ngôn ngữ tự nhiên để tự động hóa quy trình chăm sóc khách hàng, marketing, v.v. Theo một báo cáo năm 2025, hơn 68.5% các nhà sáng tạo nội dung trên TikTok và YouTube sử dụng AI để lên kịch bản và tạo phụ đề video. Bạn có muốn nâng cao hiệu suất làm việc của mình ngay hôm nay không? Hãy bắt đầu bằng việc tối ưu hóa quy trình viết và chia nhỏ các đoạn văn bản dài thành từng ý ngắn gọn, súc tích! Điều này không chỉ giúp người đọc dễ tiếp thu thông tin hơn, mà còn tối ưu hóa định dạng cho các bài đăng trên mạng xã hội. Chúc bạn có những trải nghiệm làm việc thật hiệu quả và thành công!`;
@@ -448,6 +610,9 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    // Apply dictionary replacements
+    raw = applyDictionaryReplacements(raw);
+
     const { protectedText, map } = protectTokens(raw);
     let cleaned = ensurePunctuationSpacing(protectedText);
     cleaned = convertHyphensToSpaces(cleaned);
@@ -498,8 +663,9 @@ document.addEventListener('DOMContentLoaded', () => {
       chunks = clauses;
     }
 
-    // Process chunk contents (convert hyphens, clean, capitalize, remove empty)
+    // Process chunk contents (dictionary, convert hyphens, clean, capitalize, remove empty)
     chunks = chunks
+      .map(c => applyDictionaryReplacements(c))
       .map(c => convertHyphensToSpaces(c))
       .map(c => cleanText(c))
       .map(c => capitalizeFirst(c));
@@ -567,6 +733,7 @@ document.addEventListener('DOMContentLoaded', () => {
   paramCustomDelim.addEventListener('input', triggerProcess);
   linebreakStyle.addEventListener('change', triggerProcess);
   prefixStyle.addEventListener('change', triggerProcess);
+  if (optEnableDict) optEnableDict.addEventListener('change', triggerProcess);
   if (optRemoveHyphens) optRemoveHyphens.addEventListener('change', triggerProcess);
   if (optBreakCommas) optBreakCommas.addEventListener('change', triggerProcess);
   optCleanSpaces.addEventListener('change', triggerProcess);
@@ -775,6 +942,81 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Dictionary Modal Events
+  if (btnOpenDict) btnOpenDict.addEventListener('click', openDictModal);
+  if (dictModalClose) dictModalClose.addEventListener('click', closeDictModal);
+  if (dictBtnDone) dictBtnDone.addEventListener('click', closeDictModal);
+
+  if (dictModal) {
+    dictModal.addEventListener('click', (e) => {
+      if (e.target === dictModal) {
+        closeDictModal();
+      }
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && dictModal && !dictModal.classList.contains('hidden')) {
+      closeDictModal();
+    }
+  });
+
+  if (dictAddForm) {
+    dictAddForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fromVal = dictInputFrom.value.trim();
+      const toVal = dictInputTo.value.trim();
+      if (!fromVal || !toVal) return;
+
+      // Check if already exists
+      const existingIdx = currentDictionary.findIndex(p => p.from.toLowerCase() === fromVal.toLowerCase());
+      if (existingIdx >= 0) {
+        currentDictionary[existingIdx].to = toVal;
+        showToast(`Đã cập nhật: "${fromVal}" ➔ "${toVal}"`);
+      } else {
+        currentDictionary.unshift({ from: fromVal, to: toVal });
+        showToast(`Đã thêm: "${fromVal}" ➔ "${toVal}"`);
+      }
+
+      saveDictionary();
+      dictInputFrom.value = '';
+      dictInputTo.value = '';
+      dictInputFrom.focus();
+      renderDictionaryTable(dictSearch ? dictSearch.value : '');
+      triggerProcess();
+    });
+  }
+
+  if (dictSearch) {
+    dictSearch.addEventListener('input', () => {
+      renderDictionaryTable(dictSearch.value);
+    });
+  }
+
+  if (dictBtnReset) {
+    dictBtnReset.addEventListener('click', () => {
+      if (confirm('Khôi phục danh sách từ mặc định ban đầu?')) {
+        currentDictionary = [...DEFAULT_DICTIONARY];
+        saveDictionary();
+        renderDictionaryTable(dictSearch ? dictSearch.value : '');
+        triggerProcess();
+        showToast('Đã khôi phục bảng từ mặc định!');
+      }
+    });
+  }
+
+  if (dictBtnClear) {
+    dictBtnClear.addEventListener('click', () => {
+      if (confirm('Bạn có chắc chắn muốn xóa toàn bộ các từ trong bảng?')) {
+        currentDictionary = [];
+        saveDictionary();
+        renderDictionaryTable(dictSearch ? dictSearch.value : '');
+        triggerProcess();
+        showToast('Đã xóa sạch bảng từ!');
+      }
+    });
+  }
+
   // Preset Buttons
   presetButtons.forEach(btn => {
     btn.addEventListener('click', () => {
@@ -793,6 +1035,9 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast(`Đã áp dụng mẫu: ${btn.textContent.trim()}`);
     });
   });
+
+  // Initialize dictionary from localStorage on startup
+  loadDictionary();
 
   // Initialize sample on empty first load
   inputText.value = sampleText;

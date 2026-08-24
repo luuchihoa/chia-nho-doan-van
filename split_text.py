@@ -18,6 +18,25 @@ ABBREVIATIONS = [
     'Sept.', 'Oct.', 'Nov.', 'Dec.'
 ]
 
+# Bảng từ điển phiên âm mặc định
+DEFAULT_DICTIONARY = {
+    'ít-ra-en': 'ít ra ên',
+    'dơ-rúp-ba-ven': 'dơ rúp ba ven',
+    'a-bơ-ra-ham': 'a bơ ra ham',
+    'bết-lê-hem': 'bết lê hem',
+    'giê-ru-sa-lem': 'giê ru sa lem',
+    'giê-xu': 'giê su',
+    'đa-vít': 'đa vít',
+    'môi-se': 'môi se',
+    'sa-lô-môn': 'sa lô môn',
+    'phao-lô': 'phao lô',
+    'phi-líp': 'phi líp',
+    'ti-mô-thê': 'ti mô thê',
+    'gia-cốp': 'gia cốp',
+    'ma-ri-a': 'ma ri a',
+    'sa-ma-ri': 'sa ma ri'
+}
+
 def clean_text(text: str) -> str:
     """Chuẩn hóa khoảng trắng và loại bỏ khoảng cách trước dấu câu."""
     # Xóa khoảng trắng trước dấu câu
@@ -25,6 +44,33 @@ def clean_text(text: str) -> str:
     # Gộp khoảng trắng thừa
     text = re.sub(r'[ \t]+', ' ', text)
     return text.strip()
+
+def apply_dictionary_replacements(text: str, custom_dict: dict = None) -> str:
+    """Thay thế các từ theo bảng từ điển thông minh với bảo toàn chữ hoa/thường."""
+    d = dict(DEFAULT_DICTIONARY)
+    if custom_dict:
+        d.update(custom_dict)
+    
+    result = text
+    sorted_keys = sorted(d.keys(), key=len, reverse=True)
+    for from_word in sorted_keys:
+        to_word = d[from_word]
+        if not from_word or not to_word:
+            continue
+        
+        escaped = re.escape(from_word)
+        pattern = re.compile(escaped, re.IGNORECASE)
+        
+        def repl(match):
+            m = match.group(0)
+            if m.isupper():
+                return to_word.upper()
+            if m and m[0].isupper():
+                return to_word[0].upper() + to_word[1:]
+            return to_word.lower()
+        
+        result = pattern.sub(repl, result)
+    return result
 
 def convert_hyphens_to_spaces(text: str) -> str:
     """Chuyển dấu gạch nối giữa các chữ cái thành khoảng trắng (Dơ-rúp-ba-ven -> Dơ rúp ba ven)."""
@@ -280,11 +326,16 @@ def process_text(
     capitalize: bool = True,
     smart_abbrev: bool = True,
     include_commas: bool = True,
-    remove_hyphens: bool = True
+    remove_hyphens: bool = True,
+    use_dict: bool = True,
+    custom_dict: dict = None
 ) -> str:
     """Hàm xử lý chính để tách văn bản."""
     if not text.strip():
         return ""
+
+    if use_dict:
+        text = apply_dictionary_replacements(text, custom_dict)
 
     # Bảo vệ token trước khi xử lý
     protected, token_map = protect_tokens(text, smart_abbrev)
@@ -320,7 +371,7 @@ def process_text(
     elif mode == 'delimiters':
         chunks = [restore_tokens(s.strip(), token_map) for s in cleaned.split(custom_delim) if s.strip()]
     elif mode == 'commas':
-        pattern = re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)/g') if False else re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)')
+        pattern = re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)')
         clauses = []
         for match in pattern.finditer(cleaned):
             c = match.group(1).strip()
@@ -333,6 +384,8 @@ def process_text(
     # Clean & Capitalize
     cleaned_chunks = []
     for c in chunks:
+        if use_dict:
+            c = apply_dictionary_replacements(c, custom_dict)
         if remove_hyphens:
             c = convert_hyphens_to_spaces(c)
         c = clean_text(c)
@@ -366,6 +419,7 @@ def main():
     parser.add_argument("--no-cap", action="store_true", help="Không tự động viết hoa đầu đoạn")
     parser.add_argument("--no-comma", action="store_true", help="Không ngắt ở dấu phẩy (chỉ ngắt ở . ! ? ; :) trong mode words_punct")
     parser.add_argument("--keep-hyphens", action="store_true", help="Giữ nguyên dấu gạch nối trong từ phiên âm (không đổi thành dấu cách)")
+    parser.add_argument("--no-dict", action="store_true", help="Không áp dụng bảng đổi từ phiên âm tự động (ít-ra-en -> ít ra ên)")
 
     args = parser.parse_args()
 
@@ -391,7 +445,8 @@ def main():
         capitalize=not args.no_cap,
         smart_abbrev=True,
         include_commas=not args.no_comma,
-        remove_hyphens=not args.keep_hyphens
+        remove_hyphens=not args.keep_hyphens,
+        use_dict=not args.no_dict
     )
 
     # Xuất kết quả
