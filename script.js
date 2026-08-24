@@ -682,7 +682,13 @@ document.addEventListener('DOMContentLoaded', () => {
       let formatted = chunk;
       const num = index + 1;
 
-      if (style === 'number_dot') {
+    if (style === 'literal_newline') {
+        formatted = `\\n ${chunk}`;
+      } else if (style === 'slash_n') {
+        formatted = `\\n${chunk}`;
+      } else if (style === 'newline') {
+        formatted = `\n${chunk}`;
+      } else if (style === 'number_dot') {
         formatted = `${num}. ${chunk}`;
       } else if (style === 'number_bracket') {
         formatted = `[${num}] ${chunk}`;

@@ -362,16 +362,26 @@ def apply_prefix(chunks: list[str], prefix_style: str) -> list[str]:
     """Thêm tiền tố / đánh số đoạn."""
     formatted = []
     for i, c in enumerate(chunks, 1):
-        if prefix_style == 'number_dot':
+        if prefix_style == 'literal_newline':
+            formatted.append(f"\\n {c}")
+        elif prefix_style == 'slash_n':
+            formatted.append(f"\\n{c}")
+        elif prefix_style == 'newline':
+            formatted.append(f"\n{c}")
+        elif prefix_style == 'number_dot':
             formatted.append(f"{i}. {c}")
         elif prefix_style == 'number_bracket':
             formatted.append(f"[{i}] {c}")
         elif prefix_style == 'paragraph_label':
             formatted.append(f"Đoạn {i}: {c}")
+        elif prefix_style == 'part_label':
+            formatted.append(f"Phần {i} - {c}")
         elif prefix_style == 'dash':
             formatted.append(f"- {c}")
         elif prefix_style == 'bullet':
             formatted.append(f"• {c}")
+        elif prefix_style == 'arrow':
+            formatted.append(f"👉 {c}")
         else:
             formatted.append(c)
     return formatted
@@ -476,7 +486,7 @@ def main():
     parser.add_argument("--min", "--min-words", type=int, default=10, help="Số từ tối thiểu mỗi đoạn (tránh đoạn quá ngắn)")
     parser.add_argument("-d", "--delim", default=".", help="Ký tự phân cách nếu dùng mode delimiters")
     parser.add_argument("-l", "--linebreak", choices=['single', 'double', 'dash'], default='double', help="Kiểu ngắt dòng: single (\\n), double (\\n\\n), dash (---)")
-    parser.add_argument("-p", "--prefix", choices=['none', 'number_dot', 'number_bracket', 'paragraph_label', 'dash', 'bullet'], default='none', help="Kiểu đánh số tiền tố")
+    parser.add_argument("-p", "--prefix", choices=['none', 'literal_newline', 'slash_n', 'newline', 'number_dot', 'number_bracket', 'paragraph_label', 'part_label', 'dash', 'bullet', 'arrow'], default='none', help="Kiểu đánh số / tiền tố đoạn")
     parser.add_argument("--no-cap", action="store_true", help="Không tự động viết hoa đầu đoạn")
     parser.add_argument("--no-comma", action="store_true", help="Không ngắt ở dấu phẩy (chỉ ngắt ở . ! ? ; :) trong mode words_punct")
     parser.add_argument("--keep-hyphens", action="store_true", help="Giữ nguyên dấu gạch nối trong từ phiên âm (không đổi thành dấu cách)")
