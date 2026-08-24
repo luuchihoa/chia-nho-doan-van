@@ -20,20 +20,35 @@ ABBREVIATIONS = [
 
 # Bảng từ điển phiên âm mặc định
 DEFAULT_DICTIONARY = {
+    'Ít-ra-en': 'Ít ra ên',
     'ít-ra-en': 'ít ra ên',
+    'Dơ-rúp-ba-ven': 'Dơ rúp ba ven',
     'dơ-rúp-ba-ven': 'dơ rúp ba ven',
+    'A-bơ-ra-ham': 'A bơ ra ham',
     'a-bơ-ra-ham': 'a bơ ra ham',
+    'Bết-lê-hem': 'Bết lê hem',
     'bết-lê-hem': 'bết lê hem',
+    'Giê-ru-sa-lem': 'Giê ru sa lem',
     'giê-ru-sa-lem': 'giê ru sa lem',
+    'Giê-xu': 'Giê su',
     'giê-xu': 'giê su',
+    'Đa-vít': 'Đa vít',
     'đa-vít': 'đa vít',
+    'Môi-se': 'Môi se',
     'môi-se': 'môi se',
+    'Sa-lô-môn': 'Sa lô môn',
     'sa-lô-môn': 'sa lô môn',
+    'Phao-lô': 'Phao lô',
     'phao-lô': 'phao lô',
+    'Phi-líp': 'Phi líp',
     'phi-líp': 'phi líp',
+    'Ti-mô-thê': 'Ti mô thê',
     'ti-mô-thê': 'ti mô thê',
+    'Gia-cốp': 'Gia cốp',
     'gia-cốp': 'gia cốp',
+    'Ma-ri-a': 'Ma ri a',
     'ma-ri-a': 'ma ri a',
+    'Sa-ma-ri': 'Sa ma ri',
     'sa-ma-ri': 'sa ma ri'
 }
 

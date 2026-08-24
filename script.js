@@ -63,21 +63,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Default Replacement Dictionary
   const DEFAULT_DICTIONARY = [
+    { from: 'Ít-ra-en', to: 'Ít ra ên' },
     { from: 'ít-ra-en', to: 'ít ra ên' },
     { from: 'Dơ-rúp-ba-ven', to: 'Dơ rúp ba ven' },
+    { from: 'dơ-rúp-ba-ven', to: 'dơ rúp ba ven' },
     { from: 'A-bơ-ra-ham', to: 'A bơ ra ham' },
+    { from: 'a-bơ-ra-ham', to: 'a bơ ra ham' },
     { from: 'Bết-lê-hem', to: 'Bết lê hem' },
+    { from: 'bết-lê-hem', to: 'bết lê hem' },
     { from: 'Giê-ru-sa-lem', to: 'Giê ru sa lem' },
+    { from: 'giê-ru-sa-lem', to: 'giê ru sa lem' },
     { from: 'Giê-xu', to: 'Giê su' },
+    { from: 'giê-xu', to: 'giê su' },
     { from: 'Đa-vít', to: 'Đa vít' },
+    { from: 'đa-vít', to: 'đa vít' },
     { from: 'Môi-se', to: 'Môi se' },
+    { from: 'môi-se', to: 'môi se' },
     { from: 'Sa-lô-môn', to: 'Sa lô môn' },
+    { from: 'sa-lô-môn', to: 'sa lô môn' },
     { from: 'Phao-lô', to: 'Phao lô' },
+    { from: 'phao-lô', to: 'phao lô' },
     { from: 'Phi-líp', to: 'Phi líp' },
+    { from: 'phi-líp', to: 'phi líp' },
     { from: 'Ti-mô-thê', to: 'Ti mô thê' },
+    { from: 'ti-mô-thê', to: 'ti mô thê' },
     { from: 'Gia-cốp', to: 'Gia cốp' },
+    { from: 'gia-cốp', to: 'gia cốp' },
     { from: 'Ma-ri-a', to: 'Ma ri a' },
-    { from: 'Sa-ma-ri', to: 'Sa ma ri' }
+    { from: 'ma-ri-a', to: 'ma ri a' },
+    { from: 'Sa-ma-ri', to: 'Sa ma ri' },
+    { from: 'sa-ma-ri', to: 'sa ma ri' }
   ];
 
   let currentDictionary = [];
@@ -679,9 +694,8 @@ document.addEventListener('DOMContentLoaded', () => {
       chunks = clauses;
     }
 
-    // Process chunk contents (dictionary, convert hyphens, clean, capitalize, remove empty)
+    // Process chunk contents (convert hyphens, clean, capitalize, remove empty)
     chunks = chunks
-      .map(c => applyDictionaryReplacements(c))
       .map(c => convertHyphensToSpaces(c))
       .map(c => cleanText(c))
       .map(c => capitalizeFirst(c));
