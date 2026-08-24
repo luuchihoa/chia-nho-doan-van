@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Checkboxes
   const liveUpdate = document.getElementById('live-update');
   const optEnableDict = document.getElementById('opt-enable-dict');
+  const optMatchCase = document.getElementById('opt-match-case');
   const optRemoveHyphens = document.getElementById('opt-remove-hyphens');
   const optBreakCommas = document.getElementById('opt-break-commas');
   const optCleanSpaces = document.getElementById('opt-clean-spaces');
@@ -34,6 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const dictCountBadge = document.getElementById('dict-count-badge');
   const dictModal = document.getElementById('dict-modal');
   const dictModalClose = document.getElementById('dict-modal-close');
+  const dictMatchCaseToggle = document.getElementById('dict-match-case-toggle');
   const dictAddForm = document.getElementById('dict-add-form');
   const dictInputFrom = document.getElementById('dict-input-from');
   const dictInputTo = document.getElementById('dict-input-to');
@@ -166,26 +168,34 @@ document.addEventListener('DOMContentLoaded', () => {
   function applyDictionaryReplacements(text) {
     if (!optEnableDict || !optEnableDict.checked || !currentDictionary.length) return text;
     let result = text;
+    const isMatchCase = optMatchCase ? optMatchCase.checked : false;
     // Sort by length descending so longer words/phrases match first
     const sorted = [...currentDictionary].sort((a, b) => b.from.length - a.from.length);
 
     for (const pair of sorted) {
       if (!pair.from || pair.to === undefined) continue;
       const escaped = escapeRegExp(pair.from);
-      const regex = new RegExp(escaped, 'gi');
 
-      result = result.replace(regex, (match) => {
-        // 1. All uppercase
-        if (match === match.toUpperCase() && match !== match.toLowerCase()) {
-          return pair.to.toUpperCase();
-        }
-        // 2. Starts with capital letter (e.g. "Ít-ra-en", "En", "Á")
-        if (match[0] && match[0] === match[0].toUpperCase() && match[0] !== match[0].toLowerCase()) {
-          return pair.to.replace(/\S/, (c) => c.toUpperCase());
-        }
-        // 3. Exact replacement (preserves spaces, e.g. ' ên')
-        return pair.to;
-      });
+      if (isMatchCase) {
+        // Exact match: only replace exact case
+        const regex = new RegExp(escaped, 'g');
+        result = result.replace(regex, pair.to);
+      } else {
+        // Case-insensitive match with smart casing
+        const regex = new RegExp(escaped, 'gi');
+        result = result.replace(regex, (match) => {
+          // 1. All uppercase
+          if (match === match.toUpperCase() && match !== match.toLowerCase()) {
+            return pair.to.toUpperCase();
+          }
+          // 2. Starts with capital letter (e.g. "Ít-ra-en", "En", "Á")
+          if (match[0] && match[0] === match[0].toUpperCase() && match[0] !== match[0].toLowerCase()) {
+            return pair.to.replace(/\S/, (c) => c.toUpperCase());
+          }
+          // 3. Exact replacement (preserves spaces, e.g. ' ên')
+          return pair.to;
+        });
+      }
     }
     return result;
   }
@@ -740,6 +750,21 @@ document.addEventListener('DOMContentLoaded', () => {
   linebreakStyle.addEventListener('change', triggerProcess);
   prefixStyle.addEventListener('change', triggerProcess);
   if (optEnableDict) optEnableDict.addEventListener('change', triggerProcess);
+  
+  function syncMatchCase(isChecked) {
+    if (optMatchCase) optMatchCase.checked = isChecked;
+    if (dictMatchCaseToggle) dictMatchCaseToggle.checked = isChecked;
+    localStorage.setItem('text_splitter_match_case', isChecked ? 'true' : 'false');
+    triggerProcess();
+  }
+
+  if (optMatchCase) {
+    optMatchCase.addEventListener('change', (e) => syncMatchCase(e.target.checked));
+  }
+  if (dictMatchCaseToggle) {
+    dictMatchCaseToggle.addEventListener('change', (e) => syncMatchCase(e.target.checked));
+  }
+
   if (optRemoveHyphens) optRemoveHyphens.addEventListener('change', triggerProcess);
   if (optBreakCommas) optBreakCommas.addEventListener('change', triggerProcess);
   optCleanSpaces.addEventListener('change', triggerProcess);
@@ -1042,8 +1067,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Initialize dictionary from localStorage on startup
+  // Initialize dictionary & settings from localStorage on startup
   loadDictionary();
+  const savedMatchCase = localStorage.getItem('text_splitter_match_case');
+  if (savedMatchCase !== null) {
+    const isMatch = savedMatchCase === 'true';
+    if (optMatchCase) optMatchCase.checked = isMatch;
+    if (dictMatchCaseToggle) dictMatchCaseToggle.checked = isMatch;
+  }
 
   // Initialize sample on empty first load
   inputText.value = sampleText;

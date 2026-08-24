@@ -152,6 +152,10 @@
           </span>
         </label>
         <label class="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 select-none">
+          <input type="checkbox" id="opt-match-case" class="rounded text-purple-600 focus:ring-purple-500">
+          <span class="font-medium text-purple-600 dark:text-purple-400">Phân biệt chữ hoa/thường (en ≠ En)</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 select-none">
           <input type="checkbox" id="opt-remove-hyphens" checked class="rounded text-indigo-600 focus:ring-indigo-500">
           <span class="font-medium text-indigo-600 dark:text-indigo-400">Chuyển từ gạch nối thành dấu cách (Dơ-rúp-ba-ven ➔ Dơ rúp ba ven)</span>
         </label>
@@ -394,17 +398,22 @@
       </div>
 
       <!-- Search & Toolbar -->
-      <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-white dark:bg-slate-900">
-        <div class="relative flex-1 max-w-xs">
+      <div class="px-5 py-2.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900">
+        <div class="relative flex-1 min-w-[180px] max-w-xs">
           <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
           <input type="text" id="dict-search" placeholder="Tìm kiếm từ..." class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs focus:ring-2 focus:ring-purple-500 focus:outline-none">
         </div>
-        <div class="flex items-center gap-2">
-          <button id="dict-btn-reset" class="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition" title="Khôi phục danh sách từ mặc định">
+        <div class="flex items-center gap-3">
+          <label class="flex items-center gap-1.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300 select-none" title="Khi bật: 'en' chỉ đổi đúng 'en', không đổi 'En' hay 'EN'">
+            <input type="checkbox" id="dict-match-case-toggle" class="rounded text-purple-600 focus:ring-purple-500">
+            <span class="font-medium text-purple-700 dark:text-purple-300">Phân biệt chữ hoa/thường (en ≠ En)</span>
+          </label>
+          <div class="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block"></div>
+          <button id="dict-btn-reset" class="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-slate-800 px-2 py-1 rounded-lg transition" title="Khôi phục danh sách từ mặc định">
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
             <span>Mặc định</span>
           </button>
-          <button id="dict-btn-clear" class="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition" title="Xóa toàn bộ từ">
+          <button id="dict-btn-clear" class="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 px-2 py-1 rounded-lg transition" title="Xóa toàn bộ từ">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             <span>Xóa hết</span>
           </button>

@@ -45,7 +45,7 @@ def clean_text(text: str) -> str:
     text = re.sub(r'[ \t]+', ' ', text)
     return text.strip()
 
-def apply_dictionary_replacements(text: str, custom_dict: dict = None) -> str:
+def apply_dictionary_replacements(text: str, custom_dict: dict = None, match_case: bool = False) -> str:
     """Thay thế các từ theo bảng từ điển thông minh với bảo toàn chữ hoa/thường."""
     d = dict(DEFAULT_DICTIONARY)
     if custom_dict:
@@ -59,20 +59,24 @@ def apply_dictionary_replacements(text: str, custom_dict: dict = None) -> str:
             continue
         
         escaped = re.escape(from_word)
-        pattern = re.compile(escaped, re.IGNORECASE)
         
-        def repl(match):
-            m = match.group(0)
-            # 1. Toàn bộ chữ hoa
-            if m.isupper() and m.lower() != m.upper():
-                return to_word.upper()
-            # 2. Bắt đầu bằng chữ hoa
-            if m and m[0].isupper() and m[0].lower() != m[0].upper():
-                return re.sub(r'\S', lambda c: c.group(0).upper(), to_word, count=1)
-            # 3. Giữ nguyên
-            return to_word
-        
-        result = pattern.sub(repl, result)
+        if match_case:
+            pattern = re.compile(escaped)
+            result = pattern.sub(to_word, result)
+        else:
+            pattern = re.compile(escaped, re.IGNORECASE)
+            def repl(match):
+                m = match.group(0)
+                # 1. Toàn bộ chữ hoa
+                if m.isupper() and m.lower() != m.upper():
+                    return to_word.upper()
+                # 2. Bắt đầu bằng chữ hoa
+                if m and m[0].isupper() and m[0].lower() != m[0].upper():
+                    return re.sub(r'\S', lambda c: c.group(0).upper(), to_word, count=1)
+                # 3. Giữ nguyên
+                return to_word
+            result = pattern.sub(repl, result)
+            
     return result
 
 def convert_hyphens_to_spaces(text: str) -> str:
@@ -331,14 +335,15 @@ def process_text(
     include_commas: bool = True,
     remove_hyphens: bool = True,
     use_dict: bool = True,
-    custom_dict: dict = None
+    custom_dict: dict = None,
+    match_case: bool = False
 ) -> str:
     """Hàm xử lý chính để tách văn bản."""
     if not text.strip():
         return ""
 
     if use_dict:
-        text = apply_dictionary_replacements(text, custom_dict)
+        text = apply_dictionary_replacements(text, custom_dict, match_case=match_case)
 
     # Bảo vệ token trước khi xử lý
     protected, token_map = protect_tokens(text, smart_abbrev)
@@ -388,7 +393,7 @@ def process_text(
     cleaned_chunks = []
     for c in chunks:
         if use_dict:
-            c = apply_dictionary_replacements(c, custom_dict)
+            c = apply_dictionary_replacements(c, custom_dict, match_case=match_case)
         if remove_hyphens:
             c = convert_hyphens_to_spaces(c)
         c = clean_text(c)
@@ -423,6 +428,7 @@ def main():
     parser.add_argument("--no-comma", action="store_true", help="Không ngắt ở dấu phẩy (chỉ ngắt ở . ! ? ; :) trong mode words_punct")
     parser.add_argument("--keep-hyphens", action="store_true", help="Giữ nguyên dấu gạch nối trong từ phiên âm (không đổi thành dấu cách)")
     parser.add_argument("--no-dict", action="store_true", help="Không áp dụng bảng đổi từ phiên âm tự động (ít-ra-en -> ít ra ên)")
+    parser.add_argument("--match-case", action="store_true", help="Phân biệt chính xác chữ hoa/thường khi đổi từ (en != En)")
 
     args = parser.parse_args()
 
@@ -449,7 +455,8 @@ def main():
         smart_abbrev=True,
         include_commas=not args.no_comma,
         remove_hyphens=not args.keep_hyphens,
-        use_dict=not args.no_dict
+        use_dict=not args.no_dict,
+        match_case=args.match_case
     )
 
     # Xuất kết quả
