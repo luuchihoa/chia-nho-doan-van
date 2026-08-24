@@ -201,6 +201,14 @@ document.addEventListener('DOMContentLoaded', () => {
     return clauses.filter(c => c.length > 0);
   }
 
+  // Helper: Count words/syllables in Vietnamese accurately, treating hyphens between letters/numbers as word separators (e.g. Dơ-rúp-ba-ven -> 4 words)
+  function countWords(str) {
+    if (!str || !str.trim()) return 0;
+    const replaced = str.replace(/(?<=[\p{L}\p{N}])-(?=[\p{L}\p{N}])/gu, ' ');
+    const words = replaced.match(/[\p{L}\p{N}]+/gu);
+    return words ? words.length : 0;
+  }
+
   // Split by Word Limit with Smart Boundary Preservation
   function splitByWordCount(text, maxWords) {
     const sentences = splitIntoSentences(text);
@@ -209,8 +217,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentWordCount = 0;
 
     sentences.forEach(sentence => {
-      const words = sentence.split(/\s+/).filter(w => w.length > 0);
-      const sentenceWordCount = words.length;
+      const sentenceWordCount = countWords(sentence);
+      if (sentenceWordCount === 0) return;
 
       if (sentenceWordCount > maxWords) {
         // If a single sentence is longer than maxWords, push current chunk first
@@ -221,8 +229,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Split long sentence by word slices
-        for (let i = 0; i < words.length; i += maxWords) {
-          chunks.push(words.slice(i, i + maxWords).join(' '));
+        const units = sentence.split(/\s+/).filter(u => u.length > 0);
+        let subChunk = [];
+        let subCount = 0;
+        units.forEach(u => {
+          const uCount = countWords(u);
+          if (subCount + uCount <= maxWords) {
+            subChunk.push(u);
+            subCount += uCount;
+          } else {
+            if (subChunk.length > 0) {
+              chunks.push(subChunk.join(' '));
+            }
+            subChunk = [u];
+            subCount = uCount;
+          }
+        });
+        if (subChunk.length > 0) {
+          chunks.push(subChunk.join(' '));
         }
       } else if (currentWordCount + sentenceWordCount <= maxWords) {
         currentChunk.push(sentence);
@@ -304,8 +328,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentWordCount = 0;
 
     clauses.forEach(clause => {
-      const words = clause.split(/\s+/).filter(w => w.length > 0);
-      const count = words.length;
+      const count = countWords(clause);
       if (count === 0) return;
 
       if (currentWordCount + count <= maxWords) {
@@ -319,8 +342,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (count > maxWords) {
-          for (let i = 0; i < count; i += maxWords) {
-            chunks.push(words.slice(i, i + maxWords).join(' '));
+          const units = clause.split(/\s+/).filter(u => u.length > 0);
+          let subChunk = [];
+          let subCount = 0;
+          units.forEach(u => {
+            const uCount = countWords(u);
+            if (subCount + uCount <= maxWords) {
+              subChunk.push(u);
+              subCount += uCount;
+            } else {
+              if (subChunk.length > 0) {
+                chunks.push(subChunk.join(' '));
+              }
+              subChunk = [u];
+              subCount = uCount;
+            }
+          });
+          if (subChunk.length > 0) {
+            chunks.push(subChunk.join(' '));
           }
         } else {
           currentChunk.push(clause);
@@ -481,15 +520,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Input stats
     inChars.textContent = inVal.length.toLocaleString('vi-VN');
-    const inWordsCount = inVal.trim() ? inVal.trim().split(/\s+/).length : 0;
-    inWords.textContent = inWordsCount.toLocaleString('vi-VN');
+    inWords.textContent = countWords(inVal).toLocaleString('vi-VN');
     const inParasCount = inVal.trim() ? inVal.trim().split(/\n+/).length : 0;
     inParagraphs.textContent = inParasCount.toLocaleString('vi-VN');
 
     // Output stats
     outChars.textContent = outVal.length.toLocaleString('vi-VN');
-    const outWordsCount = outVal.trim() ? outVal.trim().split(/\s+/).length : 0;
-    outWords.textContent = outWordsCount.toLocaleString('vi-VN');
+    outWords.textContent = countWords(outVal).toLocaleString('vi-VN');
     outParagraphs.textContent = outputParagraphCount.toLocaleString('vi-VN');
   }
 

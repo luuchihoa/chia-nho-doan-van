@@ -102,6 +102,14 @@ def split_by_clauses(text: str, smart_abbrev: bool = True) -> list[str]:
             clauses.append(restore_tokens(c, token_map))
     return [c for c in clauses if c]
 
+def count_words(text: str) -> int:
+    """Đếm số từ / âm tiết tiếng Việt chính xác, tách dấu gạch nối giữa các từ phiên âm (vd: Dơ-rúp-ba-ven -> 4 từ)."""
+    if not text or not text.strip():
+        return 0
+    replaced = re.sub(r'(?<=[\wÀ-ỹ])-(?=[\wÀ-ỹ])', ' ', text, flags=re.UNICODE)
+    words = re.findall(r'[\wÀ-ỹ]+', replaced)
+    return len(words)
+
 def split_by_words(text: str, max_words: int, smart_abbrev: bool = True) -> list[str]:
     """Tách theo giới hạn số từ tối đa mỗi đoạn."""
     sentences = split_into_sentences(text, smart_abbrev)
@@ -110,15 +118,30 @@ def split_by_words(text: str, max_words: int, smart_abbrev: bool = True) -> list
     current_count = 0
 
     for sent in sentences:
-        words = sent.split()
-        count = len(words)
+        count = count_words(sent)
+        if count == 0:
+            continue
+
         if count > max_words:
             if current_chunk:
                 chunks.append(" ".join(current_chunk))
                 current_chunk = []
                 current_count = 0
-            for i in range(0, count, max_words):
-                chunks.append(" ".join(words[i:i + max_words]))
+            units = sent.split()
+            sub_chunk = []
+            sub_count = 0
+            for u in units:
+                u_cnt = count_words(u)
+                if sub_count + u_cnt <= max_words:
+                    sub_chunk.append(u)
+                    sub_count += u_cnt
+                else:
+                    if sub_chunk:
+                        chunks.append(" ".join(sub_chunk))
+                    sub_chunk = [u]
+                    sub_count = u_cnt
+            if sub_chunk:
+                chunks.append(" ".join(sub_chunk))
         elif current_count + count <= max_words:
             current_chunk.append(sent)
             current_count += count
@@ -153,8 +176,7 @@ def split_by_words_and_punct(text: str, max_words: int, include_commas: bool = T
     current_word_count = 0
 
     for clause in clauses:
-        words = clause.split()
-        count = len(words)
+        count = count_words(clause)
         if count == 0:
             continue
 
@@ -168,8 +190,21 @@ def split_by_words_and_punct(text: str, max_words: int, include_commas: bool = T
                 current_word_count = 0
 
             if count > max_words:
-                for i in range(0, count, max_words):
-                    chunks.append(' '.join(words[i:i + max_words]))
+                units = clause.split()
+                sub_chunk = []
+                sub_count = 0
+                for u in units:
+                    u_cnt = count_words(u)
+                    if sub_count + u_cnt <= max_words:
+                        sub_chunk.append(u)
+                        sub_count += u_cnt
+                    else:
+                        if sub_chunk:
+                            chunks.append(" ".join(sub_chunk))
+                        sub_chunk = [u]
+                        sub_count = u_cnt
+                if sub_chunk:
+                    chunks.append(" ".join(sub_chunk))
             else:
                 current_chunk.append(clause)
                 current_word_count = count
