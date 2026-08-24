@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   
   // Checkboxes
   const liveUpdate = document.getElementById('live-update');
+  const optBreakCommas = document.getElementById('opt-break-commas');
   const optCleanSpaces = document.getElementById('opt-clean-spaces');
   const optCapitalize = document.getElementById('opt-capitalize');
   const optRemoveEmpty = document.getElementById('opt-remove-empty');
@@ -63,7 +64,14 @@ document.addEventListener('DOMContentLoaded', () => {
   // UI Event: Switch split mode
   function updateParamUI() {
     const mode = splitMode.value;
-    if (mode === 'sentences') {
+    if (mode === 'words_punct') {
+      paramContainer.classList.remove('hidden');
+      paramLabel.textContent = '2. Số từ tối đa / đoạn';
+      paramValue.classList.remove('hidden');
+      if (parseInt(paramValue.value) < 5 || !paramValue.value) paramValue.value = '25';
+      paramValue.min = '5';
+      paramCustomDelim.classList.add('hidden');
+    } else if (mode === 'sentences') {
       paramContainer.classList.remove('hidden');
       paramLabel.textContent = '2. Số câu mỗi đoạn';
       paramValue.classList.remove('hidden');
@@ -276,6 +284,58 @@ document.addEventListener('DOMContentLoaded', () => {
     return chunks;
   }
 
+  // Split by Word Limit while respecting punctuation boundaries (. ! ? … ; : ,)
+  function splitByWordsAndPunctuation(text, maxWords, includeCommas = true) {
+    if (!text.trim()) return [];
+
+    const regex = includeCommas
+      ? /([^.!?…;:,\n]+[.!?…;:,\n]*["'”’»\)]*)(\s+|$)/g
+      : /([^.!?…;:\n]+[.!?…;:\n]*["'”’»\)]*)(\s+|$)/g;
+
+    const clauses = [];
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      const c = match[1].trim();
+      if (c) clauses.push(c);
+    }
+
+    const chunks = [];
+    let currentChunk = [];
+    let currentWordCount = 0;
+
+    clauses.forEach(clause => {
+      const words = clause.split(/\s+/).filter(w => w.length > 0);
+      const count = words.length;
+      if (count === 0) return;
+
+      if (currentWordCount + count <= maxWords) {
+        currentChunk.push(clause);
+        currentWordCount += count;
+      } else {
+        if (currentChunk.length > 0) {
+          chunks.push(currentChunk.join(' '));
+          currentChunk = [];
+          currentWordCount = 0;
+        }
+
+        if (count > maxWords) {
+          for (let i = 0; i < count; i += maxWords) {
+            chunks.push(words.slice(i, i + maxWords).join(' '));
+          }
+        } else {
+          currentChunk.push(clause);
+          currentWordCount = count;
+        }
+      }
+    });
+
+    if (currentChunk.length > 0) {
+      chunks.push(currentChunk.join(' '));
+    }
+
+    return chunks.filter(c => c.trim().length > 0);
+  }
+
   // Split by Custom Delimiter
   function splitByCustomDelimiter(text, delim) {
     if (!delim) return [text];
@@ -349,7 +409,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const mode = splitMode.value;
     let chunks = [];
 
-    if (mode === 'sentences') {
+    if (mode === 'words_punct') {
+      const maxWords = Math.max(5, parseInt(paramValue.value) || 25);
+      const includeCommas = optBreakCommas ? optBreakCommas.checked : true;
+      chunks = splitByWordsAndPunctuation(cleaned, maxWords, includeCommas).map(c => restoreTokens(c, map));
+    } else if (mode === 'sentences') {
       const regex = /([^.!?…]+[.!?…]+["'”’»\)]*)(\s+|$)/g;
       const sentences = [];
       let match;
@@ -457,6 +521,7 @@ document.addEventListener('DOMContentLoaded', () => {
   paramCustomDelim.addEventListener('input', triggerProcess);
   linebreakStyle.addEventListener('change', triggerProcess);
   prefixStyle.addEventListener('change', triggerProcess);
+  if (optBreakCommas) optBreakCommas.addEventListener('change', triggerProcess);
   optCleanSpaces.addEventListener('change', triggerProcess);
   optCapitalize.addEventListener('change', triggerProcess);
   optRemoveEmpty.addEventListener('change', triggerProcess);

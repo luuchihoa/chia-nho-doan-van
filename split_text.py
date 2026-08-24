@@ -132,6 +132,53 @@ def split_by_words(text: str, max_words: int, smart_abbrev: bool = True) -> list
         chunks.append(" ".join(current_chunk))
     return chunks
 
+def split_by_words_and_punct(text: str, max_words: int, include_commas: bool = True, smart_abbrev: bool = True) -> list[str]:
+    """Tách theo giới hạn số từ kết hợp ngắt dấu câu (; . : ! ,)."""
+    if not text.strip():
+        return []
+
+    if include_commas:
+        pattern = re.compile(r'([^.!?…;:,\n]+[.!?…;:,\n]*["\'”’»\)]*)(\s+|$)')
+    else:
+        pattern = re.compile(r'([^.!?…;:\n]+[.!?…;:\n]*["\'”’»\)]*)(\s+|$)')
+
+    clauses = []
+    for match in pattern.finditer(text):
+        c = match.group(1).strip()
+        if c:
+            clauses.append(c)
+
+    chunks = []
+    current_chunk = []
+    current_word_count = 0
+
+    for clause in clauses:
+        words = clause.split()
+        count = len(words)
+        if count == 0:
+            continue
+
+        if current_word_count + count <= max_words:
+            current_chunk.append(clause)
+            current_word_count += count
+        else:
+            if current_chunk:
+                chunks.append(' '.join(current_chunk))
+                current_chunk = []
+                current_word_count = 0
+
+            if count > max_words:
+                for i in range(0, count, max_words):
+                    chunks.append(' '.join(words[i:i + max_words]))
+            else:
+                current_chunk.append(clause)
+                current_word_count = count
+
+    if current_chunk:
+        chunks.append(' '.join(current_chunk))
+
+    return [c for c in chunks if c.strip()]
+
 def split_by_chars(text: str, max_chars: int, smart_abbrev: bool = True) -> list[str]:
     """Tách theo giới hạn số ký tự tối đa mỗi đoạn."""
     sentences = split_into_sentences(text, smart_abbrev)
@@ -186,13 +233,14 @@ def apply_prefix(chunks: list[str], prefix_style: str) -> list[str]:
 
 def process_text(
     text: str,
-    mode: str = 'sentences',
-    param: int = 1,
+    mode: str = 'words_punct',
+    param: int = 25,
     custom_delim: str = '.',
     linebreak: str = 'double',
     prefix: str = 'none',
     capitalize: bool = True,
-    smart_abbrev: bool = True
+    smart_abbrev: bool = True,
+    include_commas: bool = True
 ) -> str:
     """Hàm xử lý chính để tách văn bản."""
     if not text.strip():
@@ -203,7 +251,10 @@ def process_text(
     protected = ensure_punctuation_spacing(protected)
     cleaned = clean_text(protected)
 
-    if mode == 'sentences':
+    if mode == 'words_punct':
+        raw_chunks = split_by_words_and_punct(cleaned, max(5, param), include_commas=include_commas, smart_abbrev=False)
+        chunks = [restore_tokens(c, token_map) for c in raw_chunks]
+    elif mode == 'sentences':
         pattern = re.compile(r'([^.!?…]+[.!?…]+["\'”’»\)]*)(\s+|$)')
         sentences = []
         last_idx = 0
@@ -263,12 +314,13 @@ def main():
     parser = argparse.ArgumentParser(description="Công cụ chia nhỏ đoạn văn tiếng Việt thông minh")
     parser.add_argument("input", nargs="?", help="Đường dẫn file .txt cần xử lý (hoặc bỏ trống để đọc từ bàn phím)")
     parser.add_argument("-o", "--output", help="Đường dẫn file .txt xuất kết quả")
-    parser.add_argument("-m", "--mode", choices=['sentences', 'words', 'chars', 'delimiters', 'commas'], default='sentences', help="Chế độ chia: sentences (câu), words (từ), chars (ký tự), delimiters (kí tự), commas (dấu phẩy/vế câu)")
-    parser.add_argument("-n", "--number", type=int, default=1, help="Số câu, số từ hoặc số ký tự mỗi đoạn")
+    parser.add_argument("-m", "--mode", choices=['words_punct', 'sentences', 'words', 'chars', 'delimiters', 'commas'], default='words_punct', help="Chế độ chia: words_punct (giới hạn từ + dấu câu), sentences (câu), words (từ), chars (ký tự), delimiters (kí tự), commas (dấu phẩy/vế câu)")
+    parser.add_argument("-n", "--number", type=int, default=25, help="Số từ, số câu hoặc số ký tự mỗi đoạn")
     parser.add_argument("-d", "--delim", default=".", help="Ký tự phân cách nếu dùng mode delimiters")
     parser.add_argument("-l", "--linebreak", choices=['single', 'double', 'dash'], default='double', help="Kiểu ngắt dòng: single (\\n), double (\\n\\n), dash (---)")
     parser.add_argument("-p", "--prefix", choices=['none', 'number_dot', 'number_bracket', 'paragraph_label', 'dash', 'bullet'], default='none', help="Kiểu đánh số tiền tố")
     parser.add_argument("--no-cap", action="store_true", help="Không tự động viết hoa đầu đoạn")
+    parser.add_argument("--no-comma", action="store_true", help="Không ngắt ở dấu phẩy (chỉ ngắt ở . ! ? ; :) trong mode words_punct")
 
     args = parser.parse_args()
 
@@ -292,7 +344,8 @@ def main():
         linebreak=args.linebreak,
         prefix=args.prefix,
         capitalize=not args.no_cap,
-        smart_abbrev=True
+        smart_abbrev=True,
+        include_commas=not args.no_comma
     )
 
     # Xuất kết quả
