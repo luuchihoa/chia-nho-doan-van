@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="vi" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Công Cụ Chia Nhỏ Đoạn Văn Thông Minh</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 min-h-full flex flex-col transition-colors duration-200">
+  
+  <!-- Top Navigation Bar -->
+  <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+          <i data-lucide="split" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold bg-gradient-to-r from-indigo-600 to-purple-600 dark:from-indigo-400 dark:to-purple-400 bg-clip-text text-transparent">
+            Chia Đoạn Thông Minh
+          </h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Tách đoạn, ngắt dòng văn bản tự động cho Facebook, TikTok, Phụ đề & TTS</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-load-sample" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">
+          <i data-lucide="file-text" class="w-4 h-4"></i>
+          <span>Văn bản mẫu</span>
+        </button>
+
+        <button id="theme-toggle" class="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors" title="Đổi giao diện Sáng/Tối">
+          <i data-lucide="sun" class="w-5 h-5 hidden dark:block text-amber-400"></i>
+          <i data-lucide="moon" class="w-5 h-5 block dark:hidden text-slate-600"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+
+    <!-- Configuration Panel -->
+    <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+      <div class="flex items-center justify-between mb-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div class="flex items-center gap-2">
+          <i data-lucide="sliders" class="w-5 h-5 text-indigo-500"></i>
+          <h2 class="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider">Cấu hình chia đoạn</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="live-update" class="sr-only peer" checked>
+            <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-slate-600 peer-checked:bg-indigo-600"></div>
+            <span class="ml-2 text-xs font-medium text-slate-600 dark:text-slate-400">Tự động chia tức thì</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- 1. Chế độ chia -->
+        <div>
+          <label for="split-mode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            1. Chế độ chia đoạn
+          </label>
+          <select id="split-mode" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
+            <option value="sentences">Theo số câu (. ! ?)</option>
+            <option value="words">Theo số từ (Word count)</option>
+            <option value="chars">Theo số ký tự (Char limit)</option>
+            <option value="delimiters">Theo dấu câu / Ký tự ngắt</option>
+            <option value="commas">Theo dấu phẩy & chấm (, ; .)</option>
+          </select>
+        </div>
+
+        <!-- 2. Giá trị tham số -->
+        <div id="param-container">
+          <label id="param-label" for="param-value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            2. Số câu mỗi đoạn
+          </label>
+          <div class="relative flex items-center">
+            <input type="number" id="param-value" value="1" min="1" max="1000" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
+            <input type="text" id="param-custom-delim" placeholder="Ví dụ: . | ; | ---" class="hidden w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
+          </div>
+        </div>
+
+        <!-- 3. Kiểu ngắt dòng -->
+        <div>
+          <label for="linebreak-style" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            3. Kiểu ngắt dòng
+          </label>
+          <select id="linebreak-style" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
+            <option value="double">Cách 1 dòng trống (\n\n)</option>
+            <option value="single">Xuống dòng liền kề (\n)</option>
+            <option value="dash">Dòng kẻ ngang (---)</option>
+            <option value="numbered_pipe">Ký hiệu phân cách ( | )</option>
+          </select>
+        </div>
+
+        <!-- 4. Đánh số & Tiền tố -->
+        <div>
+          <label for="prefix-style" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            4. Tiền tố / Đánh số đoạn
+          </label>
+          <select id="prefix-style" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none transition">
+            <option value="none">Không thêm tiền tố</option>
+            <option value="number_dot">1. 2. 3.</option>
+            <option value="number_bracket">[1] [2] [3]</option>
+            <option value="paragraph_label">Đoạn 1: Đoạn 2:</option>
+            <option value="part_label">Phần 1 - Phần 2 -</option>
+            <option value="dash">- Gạch đầu dòng</option>
+            <option value="bullet">• Dấu chấm tròn</option>
+            <option value="arrow">👉 Mũi tên chỉ</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Advanced Checkbox Options -->
+      <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-4 text-xs">
+        <label class="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 select-none">
+          <input type="checkbox" id="opt-clean-spaces" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+          <span>Chuẩn hóa khoảng trắng & dấu câu</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 select-none">
+          <input type="checkbox" id="opt-capitalize" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+          <span>Tự động viết hoa đầu mỗi đoạn</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 select-none">
+          <input type="checkbox" id="opt-remove-empty" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+          <span>Bỏ qua các đoạn rỗng</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300 select-none">
+          <input type="checkbox" id="opt-smart-abbrev" checked class="rounded text-indigo-600 focus:ring-indigo-500">
+          <span>Tránh ngắt chữ viết tắt (TP.HCM, v.v., 3.14)</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Side-by-Side Editor & Result -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
+      
+      <!-- Left: Input Panel -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+            <h3 class="font-semibold text-slate-900 dark:text-white text-sm">Văn bản gốc</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="file" id="file-input" accept=".txt,.md,.srt" class="hidden">
+            <button id="btn-upload" class="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition" title="Tải file .txt / .md lên">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              <span>Nhập file</span>
+            </button>
+            <button id="btn-paste" class="inline-flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition" title="Dán từ Clipboard">
+              <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+              <span>Dán</span>
+            </button>
+            <button id="btn-clear" class="inline-flex items-center gap-1 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-800 px-2.5 py-1.5 rounded-lg transition" title="Xóa toàn bộ">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>Xóa</span>
+            </button>
+          </div>
+        </div>
+
+        <textarea 
+          id="input-text" 
+          placeholder="Dán hoặc nhập văn bản dài của bạn vào đây..."
+          class="flex-1 w-full min-h-[300px] lg:min-h-[420px] p-4 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-800 dark:text-slate-200 text-sm leading-relaxed focus:ring-2 focus:ring-indigo-500 focus:outline-none resize-none font-sans"
+        ></textarea>
+
+        <!-- Input Stats -->
+        <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <div class="flex gap-4">
+            <span><strong id="in-chars" class="text-slate-700 dark:text-slate-200 font-semibold">0</strong> ký tự</span>
+            <span><strong id="in-words" class="text-slate-700 dark:text-slate-200 font-semibold">0</strong> từ</span>
+            <span><strong id="in-paragraphs" class="text-slate-700 dark:text-slate-200 font-semibold">0</strong> đoạn gốc</span>
+          </div>
+          <button id="btn-process-manual" class="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg font-medium text-xs shadow-sm transition">
+            <i data-lucide="play" class="w-3.5 h-3.5"></i>
+            <span>Chia đoạn ngay</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Output Panel -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            <h3 class="font-semibold text-slate-900 dark:text-white text-sm">Kết quả đã chia nhỏ</h3>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-copy" class="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 rounded-lg shadow-sm transition active:scale-95">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span id="copy-btn-text">Sao chép</span>
+            </button>
+            <button id="btn-download" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg transition" title="Tải về file .txt">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span>Tải file .txt</span>
+            </button>
+          </div>
+        </div>
+
+        <textarea 
+          id="output-text" 
+          readonly 
+          placeholder="Kết quả chia đoạn sẽ hiển thị tại đây..."
+          class="flex-1 w-full min-h-[300px] lg:min-h-[420px] p-4 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-800 dark:text-slate-200 text-sm leading-relaxed focus:ring-2 focus:ring-emerald-500 focus:outline-none resize-none font-sans"
+        ></textarea>
+
+        <!-- Output Stats -->
+        <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+          <div class="flex gap-4">
+            <span><strong id="out-chars" class="text-slate-700 dark:text-slate-200 font-semibold">0</strong> ký tự</span>
+            <span><strong id="out-words" class="text-slate-700 dark:text-slate-200 font-semibold">0</strong> từ</span>
+            <span><strong id="out-paragraphs" class="text-emerald-600 dark:text-emerald-400 font-bold">0</strong> đoạn mới</span>
+          </div>
+          <span class="text-slate-400 text-[11px]">Sẵn sàng copy vào CapCut, Facebook, TikTok</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Quick Presets for Popular Use Cases -->
+    <div class="bg-gradient-to-r from-indigo-50/50 to-purple-50/50 dark:from-slate-900/50 dark:to-slate-900/50 border border-indigo-100 dark:border-slate-800 rounded-2xl p-4">
+      <div class="text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+        <i data-lucide="zap" class="w-4 h-4 text-amber-500"></i>
+        <span>Mẫu thiết lập nhanh theo nhu cầu</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button class="preset-btn px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-lg text-xs text-slate-700 dark:text-slate-300 transition" data-mode="sentences" data-param="1" data-linebreak="double" data-prefix="none">
+          📱 Bài đăng Facebook / Threads (1 câu cách 1 dòng)
+        </button>
+        <button class="preset-btn px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-lg text-xs text-slate-700 dark:text-slate-300 transition" data-mode="commas" data-param="1" data-linebreak="single" data-prefix="none">
+          🎬 Phụ đề / Kịch bản CapCut & TikTok (Ngắt theo vế câu)
+        </button>
+        <button class="preset-btn px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-lg text-xs text-slate-700 dark:text-slate-300 transition" data-mode="words" data-param="30" data-linebreak="double" data-prefix="number_dot">
+          🎙️ Thu âm Text-to-Speech (30 từ/đoạn, đánh số)
+        </button>
+        <button class="preset-btn px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-lg text-xs text-slate-700 dark:text-slate-300 transition" data-mode="sentences" data-param="2" data-linebreak="double" data-prefix="bullet">
+          📋 Tóm tắt ý & Bullet Points (2 câu/đoạn, dấu tròn)
+        </button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 pointer-events-none transition-all duration-300 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 text-xs font-medium">
+    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400 dark:text-emerald-600"></i>
+    <span id="toast-message">Đã sao chép vào bộ nhớ tạm!</span>
+  </div>
+
+  <script src="script.js"></script>
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+  </script>
+</body>
+</html>

@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Công cụ dòng lệnh (CLI) chia nhỏ đoạn văn bản tiếng Việt thông minh.
+Hỗ trợ chia theo số câu, số từ, số ký tự, dấu ngắt tùy chỉnh và xử lý hàng loạt file .txt.
+"""
+
+import sys
+import re
+import argparse
+from pathlib import Path
+
+# Danh sách từ viết tắt tiếng Việt & tiếng Anh thông dụng để tránh ngắt nhầm câu
+ABBREVIATIONS = [
+    'TP.HCM', 'Tp.HCM', 'TP.HN', 'Tp.HN', 'v.v.', 'v.v', 'ThS.', 'TS.', 'PGS.', 'GS.',
+    'BS.', 'KTS.', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Prof.', 'St.', 'e.g.', 'i.e.', 'vs.',
+    'No.', 'no.', 'Co.', 'Ltd.', 'Inc.', 'Corp.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Aug.',
+    'Sept.', 'Oct.', 'Nov.', 'Dec.'
+]
+
+def clean_text(text: str) -> str:
+    """Chuẩn hóa khoảng trắng và loại bỏ khoảng cách trước dấu câu."""
+    # Xóa khoảng trắng trước dấu câu
+    text = re.sub(r'\s+([,.;:!?])', r'\1', text)
+    # Gộp khoảng trắng thừa
+    text = re.sub(r'[ \t]+', ' ', text)
+    return text.strip()
+
+def ensure_punctuation_spacing(text: str) -> str:
+    """Đảm bảo có khoảng trắng hợp lý sau dấu câu."""
+    text = re.sub(r'([,;:!?])([A-Za-zÀ-ỹ])', r'\1 \2', text)
+    text = re.sub(r'(\.)([A-ZÀ-Ỹ])', r'\1 \2', text)
+    return text
+
+def protect_tokens(text: str, smart_abbrev: bool = True):
+    """Bảo vệ chữ viết tắt và số thập phân khỏi việc bị tách nhầm."""
+    protected = text
+    token_map = {}
+    counter = 0
+
+    if smart_abbrev:
+        for abbr in ABBREVIATIONS:
+            pattern = re.escape(abbr)
+            matches = list(re.finditer(pattern, protected, flags=re.IGNORECASE))
+            for m in reversed(matches):
+                placeholder = f"___ABBR_{counter}___"
+                token_map[placeholder] = m.group(0)
+                protected = protected[:m.start()] + placeholder + protected[m.end():]
+                counter += 1
+
+        # Bảo vệ số thập phân (vd: 3.14, 1.000.000)
+        def num_repl(m):
+            nonlocal counter
+            placeholder = f"___NUM_{counter}___"
+            token_map[placeholder] = m.group(0)
+            counter += 1
+            return placeholder
+
+        protected = re.sub(r'(\d+)\.(\d+)', num_repl, protected)
+
+    return protected, token_map
+
+def restore_tokens(text: str, token_map: dict) -> str:
+    """Khôi phục lại các từ viết tắt và số đã được bảo vệ."""
+    for placeholder, original in token_map.items():
+        text = text.replace(placeholder, original)
+    return text
+
+def split_into_sentences(text: str, smart_abbrev: bool = True) -> list[str]:
+    """Tách đoạn văn thành từng câu hoàn chỉnh."""
+    if not text.strip():
+        return []
+
+    protected, token_map = protect_tokens(text, smart_abbrev)
+    pattern = re.compile(r'([^.!?…]+[.!?…]+["\'”’»\)]*)(\s+|$)')
+    sentences = []
+    last_idx = 0
+
+    for match in pattern.finditer(protected):
+        sent = match.group(1).strip()
+        if sent:
+            sentences.append(restore_tokens(sent, token_map))
+        last_idx = match.end()
+
+    if last_idx < len(protected):
+        remaining = protected[last_idx:].strip()
+        if remaining:
+            sentences.append(restore_tokens(remaining, token_map))
+
+    return [s for s in sentences if s]
+
+def split_by_clauses(text: str, smart_abbrev: bool = True) -> list[str]:
+    """Tách theo vế câu (dấu phẩy, chấm phẩy, chấm câu)."""
+    if not text.strip():
+        return []
+    protected, token_map = protect_tokens(text, smart_abbrev)
+    pattern = re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)')
+    clauses = []
+    for match in pattern.finditer(protected):
+        c = match.group(1).strip()
+        if c:
+            clauses.append(restore_tokens(c, token_map))
+    return [c for c in clauses if c]
+
+def split_by_words(text: str, max_words: int, smart_abbrev: bool = True) -> list[str]:
+    """Tách theo giới hạn số từ tối đa mỗi đoạn."""
+    sentences = split_into_sentences(text, smart_abbrev)
+    chunks = []
+    current_chunk = []
+    current_count = 0
+
+    for sent in sentences:
+        words = sent.split()
+        count = len(words)
+        if count > max_words:
+            if current_chunk:
+                chunks.append(" ".join(current_chunk))
+                current_chunk = []
+                current_count = 0
+            for i in range(0, count, max_words):
+                chunks.append(" ".join(words[i:i + max_words]))
+        elif current_count + count <= max_words:
+            current_chunk.append(sent)
+            current_count += count
+        else:
+            if current_chunk:
+                chunks.append(" ".join(current_chunk))
+            current_chunk = [sent]
+            current_count = count
+
+    if current_chunk:
+        chunks.append(" ".join(current_chunk))
+    return chunks
+
+def split_by_chars(text: str, max_chars: int, smart_abbrev: bool = True) -> list[str]:
+    """Tách theo giới hạn số ký tự tối đa mỗi đoạn."""
+    sentences = split_into_sentences(text, smart_abbrev)
+    chunks = []
+    current_chunk = ""
+
+    for sent in sentences:
+        if len(sent) > max_chars:
+            if current_chunk.strip():
+                chunks.append(current_chunk.strip())
+                current_chunk = ""
+            words = sent.split()
+            temp = ""
+            for w in words:
+                candidate = (temp + " " + w).strip()
+                if len(candidate) <= max_chars:
+                    temp = candidate
+                else:
+                    if temp:
+                        chunks.append(temp)
+                    temp = w
+            if temp:
+                current_chunk = temp
+        elif len((current_chunk + " " + sent).strip()) <= max_chars:
+            current_chunk = (current_chunk + " " + sent).strip()
+        else:
+            if current_chunk.strip():
+                chunks.append(current_chunk.strip())
+            current_chunk = sent
+
+    if current_chunk.strip():
+        chunks.append(current_chunk.strip())
+    return chunks
+
+def apply_prefix(chunks: list[str], prefix_style: str) -> list[str]:
+    """Thêm tiền tố / đánh số đoạn."""
+    formatted = []
+    for i, c in enumerate(chunks, 1):
+        if prefix_style == 'number_dot':
+            formatted.append(f"{i}. {c}")
+        elif prefix_style == 'number_bracket':
+            formatted.append(f"[{i}] {c}")
+        elif prefix_style == 'paragraph_label':
+            formatted.append(f"Đoạn {i}: {c}")
+        elif prefix_style == 'dash':
+            formatted.append(f"- {c}")
+        elif prefix_style == 'bullet':
+            formatted.append(f"• {c}")
+        else:
+            formatted.append(c)
+    return formatted
+
+def process_text(
+    text: str,
+    mode: str = 'sentences',
+    param: int = 1,
+    custom_delim: str = '.',
+    linebreak: str = 'double',
+    prefix: str = 'none',
+    capitalize: bool = True,
+    smart_abbrev: bool = True
+) -> str:
+    """Hàm xử lý chính để tách văn bản."""
+    if not text.strip():
+        return ""
+
+    # Bảo vệ token trước khi xử lý
+    protected, token_map = protect_tokens(text, smart_abbrev)
+    protected = ensure_punctuation_spacing(protected)
+    cleaned = clean_text(protected)
+
+    if mode == 'sentences':
+        pattern = re.compile(r'([^.!?…]+[.!?…]+["\'”’»\)]*)(\s+|$)')
+        sentences = []
+        last_idx = 0
+        for match in pattern.finditer(cleaned):
+            sent = match.group(1).strip()
+            if sent:
+                sentences.append(restore_tokens(sent, token_map))
+            last_idx = match.end()
+        if last_idx < len(cleaned):
+            rem = cleaned[last_idx:].strip()
+            if rem:
+                sentences.append(restore_tokens(rem, token_map))
+        group_size = max(1, param)
+        chunks = [" ".join(sentences[i:i + group_size]) for i in range(0, len(sentences), group_size)]
+    elif mode == 'words':
+        chunks = split_by_words(cleaned, max(5, param), smart_abbrev=False)
+        chunks = [restore_tokens(c, token_map) for c in chunks]
+    elif mode == 'chars':
+        chunks = split_by_chars(cleaned, max(10, param), smart_abbrev=False)
+        chunks = [restore_tokens(c, token_map) for c in chunks]
+    elif mode == 'delimiters':
+        chunks = [restore_tokens(s.strip(), token_map) for s in cleaned.split(custom_delim) if s.strip()]
+    elif mode == 'commas':
+        pattern = re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)')
+        clauses = []
+        for match in pattern.finditer(cleaned):
+            c = match.group(1).strip()
+            if c:
+                clauses.append(restore_tokens(c, token_map))
+        chunks = [c for c in clauses if c]
+    else:
+        chunks = [restore_tokens(cleaned, token_map)]
+
+    # Clean & Capitalize
+    cleaned_chunks = []
+    for c in chunks:
+        c = clean_text(c)
+        if c:
+            if capitalize:
+                c = c[0].upper() + c[1:]
+            cleaned_chunks.append(c)
+
+    # Prefix
+    formatted_chunks = apply_prefix(cleaned_chunks, prefix)
+
+    # Separator
+    if linebreak == 'single':
+        sep = '\n'
+    elif linebreak == 'dash':
+        sep = '\n\n---\n\n'
+    else:
+        sep = '\n\n'
+
+    return sep.join(formatted_chunks)
+
+def main():
+    parser = argparse.ArgumentParser(description="Công cụ chia nhỏ đoạn văn tiếng Việt thông minh")
+    parser.add_argument("input", nargs="?", help="Đường dẫn file .txt cần xử lý (hoặc bỏ trống để đọc từ bàn phím)")
+    parser.add_argument("-o", "--output", help="Đường dẫn file .txt xuất kết quả")
+    parser.add_argument("-m", "--mode", choices=['sentences', 'words', 'chars', 'delimiters', 'commas'], default='sentences', help="Chế độ chia: sentences (câu), words (từ), chars (ký tự), delimiters (kí tự), commas (dấu phẩy/vế câu)")
+    parser.add_argument("-n", "--number", type=int, default=1, help="Số câu, số từ hoặc số ký tự mỗi đoạn")
+    parser.add_argument("-d", "--delim", default=".", help="Ký tự phân cách nếu dùng mode delimiters")
+    parser.add_argument("-l", "--linebreak", choices=['single', 'double', 'dash'], default='double', help="Kiểu ngắt dòng: single (\\n), double (\\n\\n), dash (---)")
+    parser.add_argument("-p", "--prefix", choices=['none', 'number_dot', 'number_bracket', 'paragraph_label', 'dash', 'bullet'], default='none', help="Kiểu đánh số tiền tố")
+    parser.add_argument("--no-cap", action="store_true", help="Không tự động viết hoa đầu đoạn")
+
+    args = parser.parse_args()
+
+    # Đọc nội dung
+    if args.input:
+        in_path = Path(args.input)
+        if not in_path.exists():
+            print(f"Lỗi: Không tìm thấy file {args.input}", file=sys.stderr)
+            sys.exit(1)
+        text = in_path.read_text(encoding='utf-8')
+    else:
+        if sys.stdin.isatty():
+            print("Nhập văn bản (kết thúc bằng Ctrl+D trên Mac/Linux hoặc Ctrl+Z trên Windows):")
+        text = sys.stdin.read()
+
+    result = process_text(
+        text=text,
+        mode=args.mode,
+        param=args.number,
+        custom_delim=args.delim,
+        linebreak=args.linebreak,
+        prefix=args.prefix,
+        capitalize=not args.no_cap,
+        smart_abbrev=True
+    )
+
+    # Xuất kết quả
+    if args.output:
+        out_path = Path(args.output)
+        out_path.write_text(result, encoding='utf-8')
+        print(f"✅ Đã xử lý và lưu kết quả vào: {out_path.resolve()}")
+    else:
+        print(result)
+
+if __name__ == "__main__":
+    main()

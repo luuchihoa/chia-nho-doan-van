@@ -1,0 +1,577 @@
+// Smart Vietnamese Text Splitter Logic
+document.addEventListener('DOMContentLoaded', () => {
+  // Elements
+  const inputText = document.getElementById('input-text');
+  const outputText = document.getElementById('output-text');
+  const splitMode = document.getElementById('split-mode');
+  const paramContainer = document.getElementById('param-container');
+  const paramLabel = document.getElementById('param-label');
+  const paramValue = document.getElementById('param-value');
+  const paramCustomDelim = document.getElementById('param-custom-delim');
+  const linebreakStyle = document.getElementById('linebreak-style');
+  const prefixStyle = document.getElementById('prefix-style');
+  
+  // Checkboxes
+  const liveUpdate = document.getElementById('live-update');
+  const optCleanSpaces = document.getElementById('opt-clean-spaces');
+  const optCapitalize = document.getElementById('opt-capitalize');
+  const optRemoveEmpty = document.getElementById('opt-remove-empty');
+  const optSmartAbbrev = document.getElementById('opt-smart-abbrev');
+
+  // Stats
+  const inChars = document.getElementById('in-chars');
+  const inWords = document.getElementById('in-words');
+  const inParagraphs = document.getElementById('in-paragraphs');
+  const outChars = document.getElementById('out-chars');
+  const outWords = document.getElementById('out-words');
+  const outParagraphs = document.getElementById('out-paragraphs');
+
+  // Buttons
+  const btnProcessManual = document.getElementById('btn-process-manual');
+  const btnCopy = document.getElementById('btn-copy');
+  const copyBtnText = document.getElementById('copy-btn-text');
+  const btnDownload = document.getElementById('btn-download');
+  const btnClear = document.getElementById('btn-clear');
+  const btnPaste = document.getElementById('btn-paste');
+  const btnUpload = document.getElementById('btn-upload');
+  const fileInput = document.getElementById('file-input');
+  const btnLoadSample = document.getElementById('btn-load-sample');
+  const themeToggle = document.getElementById('theme-toggle');
+  const toast = document.getElementById('toast');
+  const toastMessage = document.getElementById('toast-message');
+  const presetButtons = document.querySelectorAll('.preset-btn');
+
+  // Sample Vietnamese Text
+  const sampleText = `Trí tuệ nhân tạo (AI) đang thay đổi cách chúng ta làm việc và sáng tạo nội dung hàng ngày. Tại TP.HCM và Hà Nội, nhiều doanh nghiệp đã ứng dụng công nghệ xử lý ngôn ngữ tự nhiên để tự động hóa quy trình chăm sóc khách hàng, marketing, v.v. Theo một báo cáo năm 2025, hơn 68.5% các nhà sáng tạo nội dung trên TikTok và YouTube sử dụng AI để lên kịch bản và tạo phụ đề video. Bạn có muốn nâng cao hiệu suất làm việc của mình ngay hôm nay không? Hãy bắt đầu bằng việc tối ưu hóa quy trình viết và chia nhỏ các đoạn văn bản dài thành từng ý ngắn gọn, súc tích! Điều này không chỉ giúp người đọc dễ tiếp thu thông tin hơn, mà còn tối ưu hóa định dạng cho các bài đăng trên mạng xã hội. Chúc bạn có những trải nghiệm làm việc thật hiệu quả và thành công!`;
+
+  // Init Theme
+  if (localStorage.theme === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    document.documentElement.classList.add('dark');
+  } else {
+    document.documentElement.classList.remove('dark');
+  }
+
+  themeToggle.addEventListener('click', () => {
+    document.documentElement.classList.toggle('dark');
+    if (document.documentElement.classList.contains('dark')) {
+      localStorage.theme = 'dark';
+    } else {
+      localStorage.theme = 'light';
+    }
+  });
+
+  // UI Event: Switch split mode
+  function updateParamUI() {
+    const mode = splitMode.value;
+    if (mode === 'sentences') {
+      paramContainer.classList.remove('hidden');
+      paramLabel.textContent = '2. Số câu mỗi đoạn';
+      paramValue.classList.remove('hidden');
+      paramValue.value = paramValue.value || '1';
+      paramValue.min = '1';
+      paramCustomDelim.classList.add('hidden');
+    } else if (mode === 'words') {
+      paramContainer.classList.remove('hidden');
+      paramLabel.textContent = '2. Số từ tối đa / đoạn';
+      paramValue.classList.remove('hidden');
+      if (parseInt(paramValue.value) < 10) paramValue.value = '30';
+      paramValue.min = '5';
+      paramCustomDelim.classList.add('hidden');
+    } else if (mode === 'chars') {
+      paramContainer.classList.remove('hidden');
+      paramLabel.textContent = '2. Số ký tự tối đa / đoạn';
+      paramValue.classList.remove('hidden');
+      if (parseInt(paramValue.value) < 30) paramValue.value = '150';
+      paramValue.min = '10';
+      paramCustomDelim.classList.add('hidden');
+    } else if (mode === 'delimiters') {
+      paramContainer.classList.remove('hidden');
+      paramLabel.textContent = '2. Ký tự phân cách tùy chỉnh';
+      paramValue.classList.add('hidden');
+      paramCustomDelim.classList.remove('hidden');
+      if (!paramCustomDelim.value) paramCustomDelim.value = '.';
+    } else if (mode === 'commas') {
+      paramContainer.classList.add('hidden');
+    }
+    triggerProcess();
+  }
+
+  splitMode.addEventListener('change', updateParamUI);
+
+  // Common Vietnamese abbreviations to avoid splitting falsely
+  const abbreviations = [
+    'TP.HCM', 'Tp.HCM', 'TP.HN', 'Tp.HN', 'v.v.', 'v.v', 'ThS.', 'TS.', 'PGS.', 'GS.',
+    'BS.', 'KTS.', 'Mr.', 'Mrs.', 'Ms.', 'Dr.', 'Prof.', 'St.', 'e.g.', 'i.e.', 'vs.',
+    'No.', 'no.', 'Co.', 'Ltd.', 'Inc.', 'Corp.', 'Jan.', 'Feb.', 'Mar.', 'Apr.', 'Aug.',
+    'Sept.', 'Oct.', 'Nov.', 'Dec.'
+  ];
+
+  // Helper: Protect abbreviations and numbers
+  function protectTokens(text) {
+    let protectedText = text;
+    const map = new Map();
+    let counter = 0;
+
+    // Protect abbreviations if smart mode is enabled
+    if (optSmartAbbrev.checked) {
+      abbreviations.forEach(abbr => {
+        const regex = new RegExp(abbr.replace(/\./g, '\\.'), 'gi');
+        protectedText = protectedText.replace(regex, (match) => {
+          const placeholder = `___ABBR_${counter++}___`;
+          map.set(placeholder, match);
+          return placeholder;
+        });
+      });
+
+      // Protect decimal numbers like 3.14 or 1.000.000
+      protectedText = protectedText.replace(/(\d+)\.(\d+)/g, (match) => {
+        const placeholder = `___NUM_${counter++}___`;
+        map.set(placeholder, match);
+        return placeholder;
+      });
+    }
+
+    return { protectedText, map };
+  }
+
+  function restoreTokens(text, map) {
+    let restored = text;
+    map.forEach((value, key) => {
+      restored = restored.split(key).join(value);
+    });
+    return restored;
+  }
+
+  // Vietnamese Sentence Splitter
+  function splitIntoSentences(text) {
+    if (!text.trim()) return [];
+    
+    const { protectedText, map } = protectTokens(text);
+
+    // Split at . ! ? … followed by whitespace, quotes or end of line
+    // Regex matches sentence terminator + optional closing quotes/parentheses + lookahead for space or end
+    const regex = /([^.!?…]+[.!?…]+["'”’»\)]*)(\s+|$)/g;
+    const sentences = [];
+    let match;
+    let lastIndex = 0;
+
+    while ((match = regex.exec(protectedText)) !== null) {
+      let sentence = match[1].trim();
+      if (sentence) {
+        sentences.push(restoreTokens(sentence, map));
+      }
+      lastIndex = regex.lastIndex;
+    }
+
+    // Capture remaining text if any
+    if (lastIndex < protectedText.length) {
+      const remaining = protectedText.slice(lastIndex).trim();
+      if (remaining) {
+        sentences.push(restoreTokens(remaining, map));
+      }
+    }
+
+    return sentences.filter(s => s.length > 0);
+  }
+
+  // Split by Clauses (Commas, Semicolons, Colons, Periods)
+  function splitByClauses(text) {
+    if (!text.trim()) return [];
+    const { protectedText, map } = protectTokens(text);
+    
+    // Split on , ; : . ! ? … \n
+    const regex = /([^,;:!?.…\n]+[,;:!?.…]*)/g;
+    const clauses = [];
+    let match;
+
+    while ((match = regex.exec(protectedText)) !== null) {
+      let part = match[1].trim();
+      if (part) {
+        clauses.push(restoreTokens(part, map));
+      }
+    }
+    return clauses.filter(c => c.length > 0);
+  }
+
+  // Split by Word Limit with Smart Boundary Preservation
+  function splitByWordCount(text, maxWords) {
+    const sentences = splitIntoSentences(text);
+    const chunks = [];
+    let currentChunk = [];
+    let currentWordCount = 0;
+
+    sentences.forEach(sentence => {
+      const words = sentence.split(/\s+/).filter(w => w.length > 0);
+      const sentenceWordCount = words.length;
+
+      if (sentenceWordCount > maxWords) {
+        // If a single sentence is longer than maxWords, push current chunk first
+        if (currentChunk.length > 0) {
+          chunks.push(currentChunk.join(' '));
+          currentChunk = [];
+          currentWordCount = 0;
+        }
+
+        // Split long sentence by word slices
+        for (let i = 0; i < words.length; i += maxWords) {
+          chunks.push(words.slice(i, i + maxWords).join(' '));
+        }
+      } else if (currentWordCount + sentenceWordCount <= maxWords) {
+        currentChunk.push(sentence);
+        currentWordCount += sentenceWordCount;
+      } else {
+        if (currentChunk.length > 0) {
+          chunks.push(currentChunk.join(' '));
+        }
+        currentChunk = [sentence];
+        currentWordCount = sentenceWordCount;
+      }
+    });
+
+    if (currentChunk.length > 0) {
+      chunks.push(currentChunk.join(' '));
+    }
+
+    return chunks;
+  }
+
+  // Split by Character Limit
+  function splitByCharCount(text, maxChars) {
+    const sentences = splitIntoSentences(text);
+    const chunks = [];
+    let currentChunk = '';
+
+    sentences.forEach(sentence => {
+      if (sentence.length > maxChars) {
+        if (currentChunk.trim()) {
+          chunks.push(currentChunk.trim());
+          currentChunk = '';
+        }
+        // Break long sentence by words
+        const words = sentence.split(/\s+/);
+        let temp = '';
+        words.forEach(w => {
+          if ((temp + ' ' + w).trim().length <= maxChars) {
+            temp = (temp + ' ' + w).trim();
+          } else {
+            if (temp) chunks.push(temp);
+            temp = w;
+          }
+        });
+        if (temp) currentChunk = temp;
+      } else if ((currentChunk + ' ' + sentence).trim().length <= maxChars) {
+        currentChunk = (currentChunk + ' ' + sentence).trim();
+      } else {
+        if (currentChunk.trim()) {
+          chunks.push(currentChunk.trim());
+        }
+        currentChunk = sentence;
+      }
+    });
+
+    if (currentChunk.trim()) {
+      chunks.push(currentChunk.trim());
+    }
+
+    return chunks;
+  }
+
+  // Split by Custom Delimiter
+  function splitByCustomDelimiter(text, delim) {
+    if (!delim) return [text];
+    return text.split(delim).map(s => s.trim()).filter(s => s.length > 0);
+  }
+
+  // Clean & Format Text
+  function cleanText(text) {
+    if (!optCleanSpaces.checked) return text;
+    return text
+      // Normalize spacing before punctuation: "từ , khác ." => "từ, khác."
+      .replace(/\s+([,.;:!?])/g, '$1')
+      // Collapse multiple spaces into one
+      .replace(/[ \t]+/g, ' ')
+      .trim();
+  }
+
+  function ensurePunctuationSpacing(text) {
+    if (!optCleanSpaces.checked) return text;
+    return text
+      .replace(/([,;:!?])([A-Za-zÀ-ỹ])/g, '$1 $2')
+      .replace(/(\.)([A-ZÀ-Ỹ])/g, '$1 $2');
+  }
+
+  // Capitalize First Letter
+  function capitalizeFirst(text) {
+    if (!optCapitalize.checked || !text) return text;
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  // Apply Prefix Formatting
+  function applyPrefix(chunks) {
+    const style = prefixStyle.value;
+    return chunks.map((chunk, index) => {
+      let formatted = chunk;
+      const num = index + 1;
+
+      if (style === 'number_dot') {
+        formatted = `${num}. ${chunk}`;
+      } else if (style === 'number_bracket') {
+        formatted = `[${num}] ${chunk}`;
+      } else if (style === 'paragraph_label') {
+        formatted = `Đoạn ${num}: ${chunk}`;
+      } else if (style === 'part_label') {
+        formatted = `Phần ${num} - ${chunk}`;
+      } else if (style === 'dash') {
+        formatted = `- ${chunk}`;
+      } else if (style === 'bullet') {
+        formatted = `• ${chunk}`;
+      } else if (style === 'arrow') {
+        formatted = `👉 ${chunk}`;
+      }
+
+      return formatted;
+    });
+  }
+
+  // Main Processing Function
+  function processText() {
+    let raw = inputText.value;
+    if (!raw.trim()) {
+      outputText.value = '';
+      updateStats(0);
+      return;
+    }
+
+    const { protectedText, map } = protectTokens(raw);
+    let cleaned = ensurePunctuationSpacing(protectedText);
+    cleaned = cleanText(cleaned);
+
+    const mode = splitMode.value;
+    let chunks = [];
+
+    if (mode === 'sentences') {
+      const regex = /([^.!?…]+[.!?…]+["'”’»\)]*)(\s+|$)/g;
+      const sentences = [];
+      let match;
+      let lastIndex = 0;
+      while ((match = regex.exec(cleaned)) !== null) {
+        let sentence = match[1].trim();
+        if (sentence) sentences.push(restoreTokens(sentence, map));
+        lastIndex = regex.lastIndex;
+      }
+      if (lastIndex < cleaned.length) {
+        const remaining = cleaned.slice(lastIndex).trim();
+        if (remaining) sentences.push(restoreTokens(remaining, map));
+      }
+      const groupSize = Math.max(1, parseInt(paramValue.value) || 1);
+      for (let i = 0; i < sentences.length; i += groupSize) {
+        chunks.push(sentences.slice(i, i + groupSize).join(' '));
+      }
+    } else if (mode === 'words') {
+      const maxWords = Math.max(5, parseInt(paramValue.value) || 30);
+      chunks = splitByWordCount(cleaned, maxWords).map(c => restoreTokens(c, map));
+    } else if (mode === 'chars') {
+      const maxChars = Math.max(10, parseInt(paramValue.value) || 150);
+      chunks = splitByCharCount(cleaned, maxChars).map(c => restoreTokens(c, map));
+    } else if (mode === 'delimiters') {
+      const delim = paramCustomDelim.value || '.';
+      chunks = cleaned.split(delim).map(s => restoreTokens(s.trim(), map)).filter(s => s.length > 0);
+    } else if (mode === 'commas') {
+      const regex = /([^,;:!?.…\n]+[,;:!?.…]*)/g;
+      const clauses = [];
+      let match;
+      while ((match = regex.exec(cleaned)) !== null) {
+        let part = match[1].trim();
+        if (part) clauses.push(restoreTokens(part, map));
+      }
+      chunks = clauses;
+    }
+
+    // Process chunk contents (clean, capitalize, remove empty)
+    chunks = chunks
+      .map(c => cleanText(c))
+      .map(c => capitalizeFirst(c));
+
+    if (optRemoveEmpty.checked) {
+      chunks = chunks.filter(c => c.trim().length > 0);
+    }
+
+    // Apply prefix / numbering
+    chunks = applyPrefix(chunks);
+
+    // Apply line break separator
+    const lineStyle = linebreakStyle.value;
+    let separator = '\n\n';
+    if (lineStyle === 'single') separator = '\n';
+    else if (lineStyle === 'dash') separator = '\n\n---\n\n';
+    else if (lineStyle === 'numbered_pipe') separator = ' | ';
+
+    outputText.value = chunks.join(separator);
+    updateStats(chunks.length);
+  }
+
+  // Update Counters & Stats
+  function updateStats(outputParagraphCount = 0) {
+    const inVal = inputText.value;
+    const outVal = outputText.value;
+
+    // Input stats
+    inChars.textContent = inVal.length.toLocaleString('vi-VN');
+    const inWordsCount = inVal.trim() ? inVal.trim().split(/\s+/).length : 0;
+    inWords.textContent = inWordsCount.toLocaleString('vi-VN');
+    const inParasCount = inVal.trim() ? inVal.trim().split(/\n+/).length : 0;
+    inParagraphs.textContent = inParasCount.toLocaleString('vi-VN');
+
+    // Output stats
+    outChars.textContent = outVal.length.toLocaleString('vi-VN');
+    const outWordsCount = outVal.trim() ? outVal.trim().split(/\s+/).length : 0;
+    outWords.textContent = outWordsCount.toLocaleString('vi-VN');
+    outParagraphs.textContent = outputParagraphCount.toLocaleString('vi-VN');
+  }
+
+  function triggerProcess() {
+    if (liveUpdate.checked) {
+      processText();
+    }
+  }
+
+  // Show Toast
+  function showToast(msg) {
+    toastMessage.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => {
+      toast.classList.remove('show');
+    }, 2500);
+  }
+
+  // Event Listeners for inputs
+  let debounceTimeout;
+  inputText.addEventListener('input', () => {
+    clearTimeout(debounceTimeout);
+    debounceTimeout = setTimeout(() => {
+      triggerProcess();
+    }, 150);
+  });
+
+  paramValue.addEventListener('input', triggerProcess);
+  paramCustomDelim.addEventListener('input', triggerProcess);
+  linebreakStyle.addEventListener('change', triggerProcess);
+  prefixStyle.addEventListener('change', triggerProcess);
+  optCleanSpaces.addEventListener('change', triggerProcess);
+  optCapitalize.addEventListener('change', triggerProcess);
+  optRemoveEmpty.addEventListener('change', triggerProcess);
+  optSmartAbbrev.addEventListener('change', triggerProcess);
+
+  btnProcessManual.addEventListener('click', processText);
+
+  // Load Sample
+  btnLoadSample.addEventListener('click', () => {
+    inputText.value = sampleText;
+    processText();
+    showToast('Đã tải đoạn văn bản mẫu tiếng Việt!');
+  });
+
+  // Copy to Clipboard
+  btnCopy.addEventListener('click', async () => {
+    if (!outputText.value) {
+      showToast('Không có nội dung kết quả để sao chép!');
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(outputText.value);
+      copyBtnText.textContent = 'Đã sao chép!';
+      showToast('Đã sao chép toàn bộ kết quả vào bộ nhớ tạm!');
+      setTimeout(() => {
+        copyBtnText.textContent = 'Sao chép';
+      }, 2000);
+    } catch (err) {
+      outputText.select();
+      document.execCommand('copy');
+      showToast('Đã sao chép thành công!');
+    }
+  });
+
+  // Download .txt file
+  btnDownload.addEventListener('click', () => {
+    if (!outputText.value) {
+      showToast('Không có nội dung để tải về!');
+      return;
+    }
+    const blob = new Blob([outputText.value], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `doan_van_chia_nho_${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast('Đã tải xuống file văn bản .txt!');
+  });
+
+  // Clear
+  btnClear.addEventListener('click', () => {
+    inputText.value = '';
+    outputText.value = '';
+    updateStats(0);
+    showToast('Đã xóa toàn bộ nội dung!');
+  });
+
+  // Paste from clipboard
+  btnPaste.addEventListener('click', async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        inputText.value = text;
+        processText();
+        showToast('Đã dán văn bản từ bộ nhớ tạm!');
+      } else {
+        showToast('Bộ nhớ tạm đang trống!');
+      }
+    } catch (err) {
+      showToast('Vui lòng nhấn Ctrl+V hoặc Cmd+V để dán trực tiếp.');
+    }
+  });
+
+  // Upload file
+  btnUpload.addEventListener('click', () => {
+    fileInput.click();
+  });
+
+  fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      inputText.value = event.target.result;
+      processText();
+      showToast(`Đã nhập file "${file.name}" thành công!`);
+    };
+    reader.readAsText(file, 'UTF-8');
+    fileInput.value = '';
+  });
+
+  // Preset Buttons
+  presetButtons.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-mode');
+      const param = btn.getAttribute('data-param');
+      const linebreak = btn.getAttribute('data-linebreak');
+      const prefix = btn.getAttribute('data-prefix');
+
+      splitMode.value = mode;
+      linebreakStyle.value = linebreak;
+      prefixStyle.value = prefix;
+      if (param) paramValue.value = param;
+
+      updateParamUI();
+      processText();
+      showToast(`Đã áp dụng mẫu: ${btn.textContent.trim()}`);
+    });
+  });
+
+  // Initialize sample on empty first load
+  inputText.value = sampleText;
+  processText();
+});
