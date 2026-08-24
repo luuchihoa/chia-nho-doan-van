@@ -216,13 +216,20 @@
             <h3 class="font-semibold text-slate-900 dark:text-white text-sm">Kết quả đã chia nhỏ</h3>
           </div>
           <div class="flex items-center gap-2">
+            <!-- Nút Phóng to -->
+            <button id="btn-fullscreen" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-slate-700 hover:text-indigo-600 dark:hover:text-indigo-400 px-3 py-1.5 rounded-lg transition" title="Phóng to toàn màn hình để đọc rõ hơn">
+              <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+              <span>Phóng to</span>
+            </button>
+            <!-- Nút Sao chép -->
             <button id="btn-copy" class="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 rounded-lg shadow-sm transition active:scale-95">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
               <span id="copy-btn-text">Sao chép</span>
             </button>
+            <!-- Nút Tải file -->
             <button id="btn-download" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg transition" title="Tải về file .txt">
               <i data-lucide="download" class="w-3.5 h-3.5"></i>
-              <span>Tải file .txt</span>
+              <span>Tải .txt</span>
             </button>
           </div>
         </div>
@@ -270,6 +277,63 @@
     </div>
 
   </main>
+
+  <!-- Fullscreen Zoom Modal -->
+  <div id="fullscreen-modal" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex-col items-center justify-center p-3 sm:p-6 transition-all duration-200 opacity-0">
+    <div class="bg-white dark:bg-slate-900 w-full max-w-5xl h-[92vh] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-900">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+            <i data-lucide="maximize-2" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base">Xem Toàn Màn Hình & Phóng To</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">Xem văn bản cỡ lớn, dễ đọc và kiểm tra từng đoạn</p>
+          </div>
+        </div>
+
+        <!-- Font Size & Action Controls -->
+        <div class="flex items-center gap-2">
+          <!-- Font Size Adjuster -->
+          <div class="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 text-xs">
+            <button id="modal-font-decrease" class="px-2.5 py-1 hover:bg-white dark:hover:bg-slate-700 rounded font-bold text-slate-700 dark:text-slate-300 transition" title="Giảm cỡ chữ (A-)">A-</button>
+            <span id="modal-font-size-label" class="px-2 py-1 text-slate-500 dark:text-slate-400 font-medium select-none min-w-[40px] text-center">18px</span>
+            <button id="modal-font-increase" class="px-2.5 py-1 hover:bg-white dark:hover:bg-slate-700 rounded font-bold text-slate-700 dark:text-slate-300 transition" title="Tăng cỡ chữ (A+)">A+</button>
+          </div>
+
+          <button id="modal-btn-copy" class="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 rounded-lg shadow-sm transition active:scale-95">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span id="modal-copy-text">Sao chép</span>
+          </button>
+
+          <button id="modal-btn-download" class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-3 py-1.5 rounded-lg transition" title="Tải về file .txt">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Tải .txt</span>
+          </button>
+
+          <button id="modal-btn-close" class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition ml-1" title="Đóng (Esc)">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="flex-1 p-6 sm:p-8 overflow-y-auto bg-slate-50/50 dark:bg-slate-950/60">
+        <div id="modal-content" class="max-w-4xl mx-auto whitespace-pre-wrap font-sans text-slate-800 dark:text-slate-100 leading-relaxed transition-all text-lg"></div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+        <div class="flex gap-4">
+          <span><strong id="modal-chars" class="text-slate-700 dark:text-slate-200 font-semibold">0</strong> ký tự</span>
+          <span><strong id="modal-words" class="text-slate-700 dark:text-slate-200 font-semibold">0</strong> từ</span>
+          <span><strong id="modal-paragraphs" class="text-emerald-600 dark:text-emerald-400 font-bold">0</strong> đoạn</span>
+        </div>
+        <span class="text-slate-400 text-[11px]">Nhấn <kbd class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded text-[10px] text-slate-600 dark:text-slate-300">Esc</kbd> hoặc bấm dấu ✕ để đóng</span>
+      </div>
+    </div>
+  </div>
 
   <!-- Toast Notification -->
   <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 pointer-events-none transition-all duration-300 bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2 text-xs font-medium">

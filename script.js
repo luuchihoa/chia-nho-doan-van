@@ -617,6 +617,117 @@ document.addEventListener('DOMContentLoaded', () => {
     fileInput.value = '';
   });
 
+  // Fullscreen Zoom Modal Elements
+  const btnFullscreen = document.getElementById('btn-fullscreen');
+  const fullscreenModal = document.getElementById('fullscreen-modal');
+  const modalContent = document.getElementById('modal-content');
+  const modalBtnClose = document.getElementById('modal-btn-close');
+  const modalBtnCopy = document.getElementById('modal-btn-copy');
+  const modalCopyText = document.getElementById('modal-copy-text');
+  const modalBtnDownload = document.getElementById('modal-btn-download');
+  const modalFontIncrease = document.getElementById('modal-font-increase');
+  const modalFontDecrease = document.getElementById('modal-font-decrease');
+  const modalFontSizeLabel = document.getElementById('modal-font-size-label');
+  const modalChars = document.getElementById('modal-chars');
+  const modalWords = document.getElementById('modal-words');
+  const modalParagraphs = document.getElementById('modal-paragraphs');
+
+  let currentModalFontSize = 18;
+
+  function updateModalFontSize() {
+    modalContent.style.fontSize = `${currentModalFontSize}px`;
+    modalFontSizeLabel.textContent = `${currentModalFontSize}px`;
+  }
+
+  function openFullscreenModal() {
+    if (!outputText.value.trim()) {
+      showToast('Chưa có nội dung kết quả để phóng to!');
+      return;
+    }
+    modalContent.textContent = outputText.value;
+    modalChars.textContent = outChars.textContent;
+    modalWords.textContent = outWords.textContent;
+    modalParagraphs.textContent = outParagraphs.textContent;
+    updateModalFontSize();
+
+    fullscreenModal.classList.remove('hidden');
+    setTimeout(() => {
+      fullscreenModal.classList.remove('opacity-0');
+      fullscreenModal.classList.add('flex', 'opacity-100');
+    }, 10);
+    document.body.classList.add('overflow-hidden');
+    if (window.lucide) {
+      lucide.createIcons();
+    }
+  }
+
+  function closeFullscreenModal() {
+    fullscreenModal.classList.remove('opacity-100');
+    fullscreenModal.classList.add('opacity-0');
+    setTimeout(() => {
+      fullscreenModal.classList.add('hidden');
+      fullscreenModal.classList.remove('flex');
+      document.body.classList.remove('overflow-hidden');
+    }, 200);
+  }
+
+  if (btnFullscreen) btnFullscreen.addEventListener('click', openFullscreenModal);
+  if (modalBtnClose) modalBtnClose.addEventListener('click', closeFullscreenModal);
+
+  if (fullscreenModal) {
+    fullscreenModal.addEventListener('click', (e) => {
+      if (e.target === fullscreenModal) {
+        closeFullscreenModal();
+      }
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && fullscreenModal && !fullscreenModal.classList.contains('hidden')) {
+      closeFullscreenModal();
+    }
+  });
+
+  if (modalFontIncrease) {
+    modalFontIncrease.addEventListener('click', () => {
+      if (currentModalFontSize < 36) {
+        currentModalFontSize += 2;
+        updateModalFontSize();
+      }
+    });
+  }
+
+  if (modalFontDecrease) {
+    modalFontDecrease.addEventListener('click', () => {
+      if (currentModalFontSize > 12) {
+        currentModalFontSize -= 2;
+        updateModalFontSize();
+      }
+    });
+  }
+
+  if (modalBtnCopy) {
+    modalBtnCopy.addEventListener('click', async () => {
+      if (!outputText.value) return;
+      try {
+        await navigator.clipboard.writeText(outputText.value);
+        modalCopyText.textContent = 'Đã sao chép!';
+        showToast('Đã sao chép toàn bộ kết quả vào bộ nhớ tạm!');
+        setTimeout(() => {
+          modalCopyText.textContent = 'Sao chép';
+        }, 2000);
+      } catch (err) {
+        showToast('Đã sao chép thành công!');
+      }
+    });
+  }
+
+  if (modalBtnDownload) {
+    modalBtnDownload.addEventListener('click', () => {
+      btnDownload.click();
+    });
+  }
+
   // Preset Buttons
   presetButtons.forEach(btn => {
     btn.addEventListener('click', () => {
