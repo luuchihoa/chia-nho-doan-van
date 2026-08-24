@@ -26,6 +26,10 @@ def clean_text(text: str) -> str:
     text = re.sub(r'[ \t]+', ' ', text)
     return text.strip()
 
+def convert_hyphens_to_spaces(text: str) -> str:
+    """Chuyển dấu gạch nối giữa các chữ cái thành khoảng trắng (Dơ-rúp-ba-ven -> Dơ rúp ba ven)."""
+    return re.sub(r'(?<=[A-Za-zÀ-ỹ])-(?=[A-Za-zÀ-ỹ])', ' ', text)
+
 def ensure_punctuation_spacing(text: str) -> str:
     """Đảm bảo có khoảng trắng hợp lý sau dấu câu."""
     text = re.sub(r'([,;:!?])([A-Za-zÀ-ỹ])', r'\1 \2', text)
@@ -275,7 +279,8 @@ def process_text(
     prefix: str = 'none',
     capitalize: bool = True,
     smart_abbrev: bool = True,
-    include_commas: bool = True
+    include_commas: bool = True,
+    remove_hyphens: bool = True
 ) -> str:
     """Hàm xử lý chính để tách văn bản."""
     if not text.strip():
@@ -284,6 +289,8 @@ def process_text(
     # Bảo vệ token trước khi xử lý
     protected, token_map = protect_tokens(text, smart_abbrev)
     protected = ensure_punctuation_spacing(protected)
+    if remove_hyphens:
+        protected = convert_hyphens_to_spaces(protected)
     cleaned = clean_text(protected)
 
     if mode == 'words_punct':
@@ -313,7 +320,7 @@ def process_text(
     elif mode == 'delimiters':
         chunks = [restore_tokens(s.strip(), token_map) for s in cleaned.split(custom_delim) if s.strip()]
     elif mode == 'commas':
-        pattern = re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)')
+        pattern = re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)/g') if False else re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)')
         clauses = []
         for match in pattern.finditer(cleaned):
             c = match.group(1).strip()
@@ -326,6 +333,8 @@ def process_text(
     # Clean & Capitalize
     cleaned_chunks = []
     for c in chunks:
+        if remove_hyphens:
+            c = convert_hyphens_to_spaces(c)
         c = clean_text(c)
         if c:
             if capitalize:
@@ -356,6 +365,7 @@ def main():
     parser.add_argument("-p", "--prefix", choices=['none', 'number_dot', 'number_bracket', 'paragraph_label', 'dash', 'bullet'], default='none', help="Kiểu đánh số tiền tố")
     parser.add_argument("--no-cap", action="store_true", help="Không tự động viết hoa đầu đoạn")
     parser.add_argument("--no-comma", action="store_true", help="Không ngắt ở dấu phẩy (chỉ ngắt ở . ! ? ; :) trong mode words_punct")
+    parser.add_argument("--keep-hyphens", action="store_true", help="Giữ nguyên dấu gạch nối trong từ phiên âm (không đổi thành dấu cách)")
 
     args = parser.parse_args()
 
@@ -380,7 +390,8 @@ def main():
         prefix=args.prefix,
         capitalize=not args.no_cap,
         smart_abbrev=True,
-        include_commas=not args.no_comma
+        include_commas=not args.no_comma,
+        remove_hyphens=not args.keep_hyphens
     )
 
     # Xuất kết quả

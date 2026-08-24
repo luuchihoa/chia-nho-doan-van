@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   
   // Checkboxes
   const liveUpdate = document.getElementById('live-update');
+  const optRemoveHyphens = document.getElementById('opt-remove-hyphens');
   const optBreakCommas = document.getElementById('opt-break-commas');
   const optCleanSpaces = document.getElementById('opt-clean-spaces');
   const optCapitalize = document.getElementById('opt-capitalize');
@@ -399,6 +400,12 @@ document.addEventListener('DOMContentLoaded', () => {
       .replace(/(\.)([A-ZÀ-Ỹ])/g, '$1 $2');
   }
 
+  // Helper: Convert hyphenated words to space-separated words (e.g. Dơ-rúp-ba-ven -> Dơ rúp ba ven)
+  function convertHyphensToSpaces(text) {
+    if (!optRemoveHyphens || !optRemoveHyphens.checked) return text;
+    return text.replace(/(?<=[\p{L}])-(?=[\p{L}])/gu, ' ');
+  }
+
   // Capitalize First Letter
   function capitalizeFirst(text) {
     if (!optCapitalize.checked || !text) return text;
@@ -443,6 +450,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const { protectedText, map } = protectTokens(raw);
     let cleaned = ensurePunctuationSpacing(protectedText);
+    cleaned = convertHyphensToSpaces(cleaned);
     cleaned = cleanText(cleaned);
 
     const mode = splitMode.value;
@@ -490,8 +498,9 @@ document.addEventListener('DOMContentLoaded', () => {
       chunks = clauses;
     }
 
-    // Process chunk contents (clean, capitalize, remove empty)
+    // Process chunk contents (convert hyphens, clean, capitalize, remove empty)
     chunks = chunks
+      .map(c => convertHyphensToSpaces(c))
       .map(c => cleanText(c))
       .map(c => capitalizeFirst(c));
 
@@ -558,6 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
   paramCustomDelim.addEventListener('input', triggerProcess);
   linebreakStyle.addEventListener('change', triggerProcess);
   prefixStyle.addEventListener('change', triggerProcess);
+  if (optRemoveHyphens) optRemoveHyphens.addEventListener('change', triggerProcess);
   if (optBreakCommas) optBreakCommas.addEventListener('change', triggerProcess);
   optCleanSpaces.addEventListener('change', triggerProcess);
   optCapitalize.addEventListener('change', triggerProcess);
