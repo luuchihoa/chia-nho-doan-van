@@ -6,7 +6,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const splitMode = document.getElementById('split-mode');
   const paramContainer = document.getElementById('param-container');
   const paramLabel = document.getElementById('param-label');
+  const paramRangeWrapper = document.getElementById('param-range-wrapper');
+  const paramMinWrapper = document.getElementById('param-min-wrapper');
+  const paramMaxWrapper = document.getElementById('param-max-wrapper');
+  const paramMinWords = document.getElementById('param-min-words');
   const paramValue = document.getElementById('param-value');
+  const paramUnitLabel = document.getElementById('param-unit-label');
   const paramCustomDelim = document.getElementById('param-custom-delim');
   const linebreakStyle = document.getElementById('linebreak-style');
   const prefixStyle = document.getElementById('prefix-style');
@@ -260,36 +265,54 @@ document.addEventListener('DOMContentLoaded', () => {
     const mode = splitMode.value;
     if (mode === 'words_punct') {
       paramContainer.classList.remove('hidden');
-      paramLabel.textContent = '2. Số từ tối đa / đoạn';
+      paramLabel.textContent = '2. Giới hạn số từ (Tối thiểu ➔ Tối đa)';
+      paramRangeWrapper.classList.remove('hidden');
+      paramRangeWrapper.className = 'grid grid-cols-2 gap-2';
+      paramMinWrapper.classList.remove('hidden');
       paramValue.classList.remove('hidden');
+      if (parseInt(paramMinWords.value) < 1 || !paramMinWords.value) paramMinWords.value = '10';
       if (parseInt(paramValue.value) < 5 || !paramValue.value) paramValue.value = '25';
-      paramValue.min = '5';
+      paramValue.min = '2';
+      if (paramUnitLabel) paramUnitLabel.textContent = 'max';
       paramCustomDelim.classList.add('hidden');
     } else if (mode === 'sentences') {
       paramContainer.classList.remove('hidden');
       paramLabel.textContent = '2. Số câu mỗi đoạn';
+      paramRangeWrapper.classList.remove('hidden');
+      paramRangeWrapper.className = 'flex';
+      paramMinWrapper.classList.add('hidden');
       paramValue.classList.remove('hidden');
       paramValue.value = paramValue.value || '1';
       paramValue.min = '1';
+      if (paramUnitLabel) paramUnitLabel.textContent = 'câu';
       paramCustomDelim.classList.add('hidden');
     } else if (mode === 'words') {
       paramContainer.classList.remove('hidden');
-      paramLabel.textContent = '2. Số từ tối đa / đoạn';
+      paramLabel.textContent = '2. Giới hạn số từ (Tối thiểu ➔ Tối đa)';
+      paramRangeWrapper.classList.remove('hidden');
+      paramRangeWrapper.className = 'grid grid-cols-2 gap-2';
+      paramMinWrapper.classList.remove('hidden');
       paramValue.classList.remove('hidden');
-      if (parseInt(paramValue.value) < 10) paramValue.value = '30';
-      paramValue.min = '5';
+      if (parseInt(paramMinWords.value) < 1 || !paramMinWords.value) paramMinWords.value = '10';
+      if (parseInt(paramValue.value) < 5 || !paramValue.value) paramValue.value = '30';
+      paramValue.min = '2';
+      if (paramUnitLabel) paramUnitLabel.textContent = 'max';
       paramCustomDelim.classList.add('hidden');
     } else if (mode === 'chars') {
       paramContainer.classList.remove('hidden');
       paramLabel.textContent = '2. Số ký tự tối đa / đoạn';
+      paramRangeWrapper.classList.remove('hidden');
+      paramRangeWrapper.className = 'flex';
+      paramMinWrapper.classList.add('hidden');
       paramValue.classList.remove('hidden');
       if (parseInt(paramValue.value) < 30) paramValue.value = '150';
       paramValue.min = '10';
+      if (paramUnitLabel) paramUnitLabel.textContent = 'ký tự';
       paramCustomDelim.classList.add('hidden');
     } else if (mode === 'delimiters') {
       paramContainer.classList.remove('hidden');
       paramLabel.textContent = '2. Ký tự phân cách tùy chỉnh';
-      paramValue.classList.add('hidden');
+      paramRangeWrapper.classList.add('hidden');
       paramCustomDelim.classList.remove('hidden');
       if (!paramCustomDelim.value) paramCustomDelim.value = '.';
     } else if (mode === 'commas') {
@@ -403,8 +426,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return words ? words.length : 0;
   }
 
-  // Split by Word Limit with Smart Boundary Preservation
-  function splitByWordCount(text, maxWords) {
+  // Split by Word Limit with Smart Boundary Preservation and Minimum Word Threshold
+  function splitByWordCount(text, minWords, maxWords) {
+    minWords = Math.max(1, parseInt(minWords) || 1);
+    maxWords = Math.max(minWords, parseInt(maxWords) || 30);
+
     const sentences = splitIntoSentences(text);
     const chunks = [];
     let currentChunk = [];
@@ -440,7 +466,12 @@ document.addEventListener('DOMContentLoaded', () => {
           }
         });
         if (subChunk.length > 0) {
-          chunks.push(subChunk.join(' '));
+          if (subCount < minWords && chunks.length > 0) {
+            chunks[chunks.length - 1] += ' ' + subChunk.join(' ');
+          } else {
+            currentChunk = subChunk;
+            currentWordCount = subCount;
+          }
         }
       } else if (currentWordCount + sentenceWordCount <= maxWords) {
         currentChunk.push(sentence);
@@ -455,10 +486,26 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (currentChunk.length > 0) {
-      chunks.push(currentChunk.join(' '));
+      if (currentWordCount < minWords && chunks.length > 0) {
+        chunks[chunks.length - 1] += ' ' + currentChunk.join(' ');
+      } else {
+        chunks.push(currentChunk.join(' '));
+      }
     }
 
-    return chunks;
+    // Merge any remaining short chunk < minWords
+    const result = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      const cnt = countWords(c);
+      if (cnt < minWords && result.length > 0) {
+        result[result.length - 1] += ' ' + c;
+      } else {
+        result.push(c);
+      }
+    }
+
+    return result.filter(c => c.trim().length > 0);
   }
 
   // Split by Character Limit
@@ -502,9 +549,11 @@ document.addEventListener('DOMContentLoaded', () => {
     return chunks;
   }
 
-  // Split by Word Limit while respecting punctuation boundaries (. ! ? … ; : ,)
-  function splitByWordsAndPunctuation(text, maxWords, includeCommas = true) {
+  // Split by Word Limit while respecting punctuation boundaries (. ! ? … ; : ,) and minWords
+  function splitByWordsAndPunctuation(text, minWords, maxWords, includeCommas = true) {
     if (!text.trim()) return [];
+    minWords = Math.max(1, parseInt(minWords) || 1);
+    maxWords = Math.max(minWords, parseInt(maxWords) || 25);
 
     const regex = includeCommas
       ? /([^.!?…;:,\n]+[.!?…;:,\n]*["'”’»\)]*)(\s+|$)/g
@@ -553,7 +602,12 @@ document.addEventListener('DOMContentLoaded', () => {
             }
           });
           if (subChunk.length > 0) {
-            chunks.push(subChunk.join(' '));
+            if (subCount < minWords && chunks.length > 0) {
+              chunks[chunks.length - 1] += ' ' + subChunk.join(' ');
+            } else {
+              currentChunk = subChunk;
+              currentWordCount = subCount;
+            }
           }
         } else {
           currentChunk.push(clause);
@@ -563,10 +617,26 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     if (currentChunk.length > 0) {
-      chunks.push(currentChunk.join(' '));
+      if (currentWordCount < minWords && chunks.length > 0) {
+        chunks[chunks.length - 1] += ' ' + currentChunk.join(' ');
+      } else {
+        chunks.push(currentChunk.join(' '));
+      }
     }
 
-    return chunks.filter(c => c.trim().length > 0);
+    // Merge any remaining short chunk < minWords
+    const result = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      const cnt = countWords(c);
+      if (cnt < minWords && result.length > 0) {
+        result[result.length - 1] += ' ' + c;
+      } else {
+        result.push(c);
+      }
+    }
+
+    return result.filter(c => c.trim().length > 0);
   }
 
   // Split by Custom Delimiter
@@ -653,9 +723,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let chunks = [];
 
     if (mode === 'words_punct') {
-      const maxWords = Math.max(5, parseInt(paramValue.value) || 25);
+      const minWords = Math.max(1, parseInt(paramMinWords ? paramMinWords.value : 10) || 1);
+      const maxWords = Math.max(minWords, parseInt(paramValue.value) || 25);
       const includeCommas = optBreakCommas ? optBreakCommas.checked : true;
-      chunks = splitByWordsAndPunctuation(cleaned, maxWords, includeCommas).map(c => restoreTokens(c, map));
+      chunks = splitByWordsAndPunctuation(cleaned, minWords, maxWords, includeCommas).map(c => restoreTokens(c, map));
     } else if (mode === 'sentences') {
       const regex = /([^.!?…]+[.!?…]+["'”’»\)]*)(\s+|$)/g;
       const sentences = [];
@@ -675,8 +746,9 @@ document.addEventListener('DOMContentLoaded', () => {
         chunks.push(sentences.slice(i, i + groupSize).join(' '));
       }
     } else if (mode === 'words') {
-      const maxWords = Math.max(5, parseInt(paramValue.value) || 30);
-      chunks = splitByWordCount(cleaned, maxWords).map(c => restoreTokens(c, map));
+      const minWords = Math.max(1, parseInt(paramMinWords ? paramMinWords.value : 10) || 1);
+      const maxWords = Math.max(minWords, parseInt(paramValue.value) || 30);
+      chunks = splitByWordCount(cleaned, minWords, maxWords).map(c => restoreTokens(c, map));
     } else if (mode === 'chars') {
       const maxChars = Math.max(10, parseInt(paramValue.value) || 150);
       chunks = splitByCharCount(cleaned, maxChars).map(c => restoreTokens(c, map));
@@ -759,6 +831,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }, 150);
   });
 
+  if (paramMinWords) paramMinWords.addEventListener('input', triggerProcess);
   paramValue.addEventListener('input', triggerProcess);
   paramCustomDelim.addEventListener('input', triggerProcess);
   linebreakStyle.addEventListener('change', triggerProcess);

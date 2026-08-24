@@ -182,8 +182,11 @@ def count_words(text: str) -> int:
     words = re.findall(r'[\wÀ-ỹ]+', replaced)
     return len(words)
 
-def split_by_words(text: str, max_words: int, smart_abbrev: bool = True) -> list[str]:
-    """Tách theo giới hạn số từ tối đa mỗi đoạn."""
+def split_by_words(text: str, min_words: int = 1, max_words: int = 30, smart_abbrev: bool = True) -> list[str]:
+    """Tách theo giới hạn số từ thuần túy với bảo toàn ranh giới câu và ngưỡng tối thiểu."""
+    min_words = max(1, min_words)
+    max_words = max(min_words, max_words)
+
     sentences = split_into_sentences(text, smart_abbrev)
     chunks = []
     current_chunk = []
@@ -213,7 +216,11 @@ def split_by_words(text: str, max_words: int, smart_abbrev: bool = True) -> list
                     sub_chunk = [u]
                     sub_count = u_cnt
             if sub_chunk:
-                chunks.append(" ".join(sub_chunk))
+                if sub_count < min_words and chunks:
+                    chunks[-1] += " " + " ".join(sub_chunk)
+                else:
+                    current_chunk = sub_chunk
+                    current_count = sub_count
         elif current_count + count <= max_words:
             current_chunk.append(sent)
             current_count += count
@@ -224,13 +231,28 @@ def split_by_words(text: str, max_words: int, smart_abbrev: bool = True) -> list
             current_count = count
 
     if current_chunk:
-        chunks.append(" ".join(current_chunk))
-    return chunks
+        if current_count < min_words and chunks:
+            chunks[-1] += " " + " ".join(current_chunk)
+        else:
+            chunks.append(" ".join(current_chunk))
 
-def split_by_words_and_punct(text: str, max_words: int, include_commas: bool = True, smart_abbrev: bool = True) -> list[str]:
-    """Tách theo giới hạn số từ kết hợp ngắt dấu câu (; . : ! ,)."""
+    # Merge any remaining chunk < min_words
+    result = []
+    for c in chunks:
+        cnt = count_words(c)
+        if cnt < min_words and result:
+            result[-1] += " " + c
+        else:
+            result.append(c)
+
+    return [c for c in result if c.strip()]
+
+def split_by_words_and_punct(text: str, min_words: int = 1, max_words: int = 25, include_commas: bool = True, smart_abbrev: bool = True) -> list[str]:
+    """Tách theo giới hạn số từ kết hợp ngắt dấu câu (; . : ! ,) và ngưỡng tối thiểu."""
     if not text.strip():
         return []
+    min_words = max(1, min_words)
+    max_words = max(min_words, max_words)
 
     if include_commas:
         pattern = re.compile(r'([^.!?…;:,\n]+[.!?…;:,\n]*["\'”’»\)]*)(\s+|$)')
@@ -276,15 +298,31 @@ def split_by_words_and_punct(text: str, max_words: int, include_commas: bool = T
                         sub_chunk = [u]
                         sub_count = u_cnt
                 if sub_chunk:
-                    chunks.append(" ".join(sub_chunk))
+                    if sub_count < min_words and chunks:
+                        chunks[-1] += " " + " ".join(sub_chunk)
+                    else:
+                        current_chunk = sub_chunk
+                        current_word_count = sub_count
             else:
                 current_chunk.append(clause)
                 current_word_count = count
 
     if current_chunk:
-        chunks.append(' '.join(current_chunk))
+        if current_word_count < min_words and chunks:
+            chunks[-1] += " " + " ".join(current_chunk)
+        else:
+            chunks.append(' '.join(current_chunk))
 
-    return [c for c in chunks if c.strip()]
+    # Merge any remaining chunk < min_words
+    result = []
+    for c in chunks:
+        cnt = count_words(c)
+        if cnt < min_words and result:
+            result[-1] += " " + c
+        else:
+            result.append(c)
+
+    return [c for c in result if c.strip()]
 
 def split_by_chars(text: str, max_chars: int, smart_abbrev: bool = True) -> list[str]:
     """Tách theo giới hạn số ký tự tối đa mỗi đoạn."""
@@ -342,6 +380,7 @@ def process_text(
     text: str,
     mode: str = 'words_punct',
     param: int = 25,
+    min_words: int = 10,
     custom_delim: str = '.',
     linebreak: str = 'double',
     prefix: str = 'none',
@@ -368,7 +407,7 @@ def process_text(
     cleaned = clean_text(protected)
 
     if mode == 'words_punct':
-        raw_chunks = split_by_words_and_punct(cleaned, max(5, param), include_commas=include_commas, smart_abbrev=False)
+        raw_chunks = split_by_words_and_punct(cleaned, min_words=min_words, max_words=max(min_words, param), include_commas=include_commas, smart_abbrev=False)
         chunks = [restore_tokens(c, token_map) for c in raw_chunks]
     elif mode == 'sentences':
         pattern = re.compile(r'([^.!?…]+[.!?…]+["\'”’»\)]*)(\s+|$)')
@@ -386,7 +425,7 @@ def process_text(
         group_size = max(1, param)
         chunks = [" ".join(sentences[i:i + group_size]) for i in range(0, len(sentences), group_size)]
     elif mode == 'words':
-        chunks = split_by_words(cleaned, max(5, param), smart_abbrev=False)
+        chunks = split_by_words(cleaned, min_words=min_words, max_words=max(min_words, param), smart_abbrev=False)
         chunks = [restore_tokens(c, token_map) for c in chunks]
     elif mode == 'chars':
         chunks = split_by_chars(cleaned, max(10, param), smart_abbrev=False)
@@ -407,8 +446,6 @@ def process_text(
     # Clean & Capitalize
     cleaned_chunks = []
     for c in chunks:
-        if use_dict:
-            c = apply_dictionary_replacements(c, custom_dict, match_case=match_case)
         if remove_hyphens:
             c = convert_hyphens_to_spaces(c)
         c = clean_text(c)
@@ -435,7 +472,8 @@ def main():
     parser.add_argument("input", nargs="?", help="Đường dẫn file .txt cần xử lý (hoặc bỏ trống để đọc từ bàn phím)")
     parser.add_argument("-o", "--output", help="Đường dẫn file .txt xuất kết quả")
     parser.add_argument("-m", "--mode", choices=['words_punct', 'sentences', 'words', 'chars', 'delimiters', 'commas'], default='words_punct', help="Chế độ chia: words_punct (giới hạn từ + dấu câu), sentences (câu), words (từ), chars (ký tự), delimiters (kí tự), commas (dấu phẩy/vế câu)")
-    parser.add_argument("-n", "--number", type=int, default=25, help="Số từ, số câu hoặc số ký tự mỗi đoạn")
+    parser.add_argument("-n", "--number", type=int, default=25, help="Số từ tối đa, số câu hoặc số ký tự mỗi đoạn")
+    parser.add_argument("--min", "--min-words", type=int, default=10, help="Số từ tối thiểu mỗi đoạn (tránh đoạn quá ngắn)")
     parser.add_argument("-d", "--delim", default=".", help="Ký tự phân cách nếu dùng mode delimiters")
     parser.add_argument("-l", "--linebreak", choices=['single', 'double', 'dash'], default='double', help="Kiểu ngắt dòng: single (\\n), double (\\n\\n), dash (---)")
     parser.add_argument("-p", "--prefix", choices=['none', 'number_dot', 'number_bracket', 'paragraph_label', 'dash', 'bullet'], default='none', help="Kiểu đánh số tiền tố")
@@ -463,6 +501,7 @@ def main():
         text=text,
         mode=args.mode,
         param=args.number,
+        min_words=args.min,
         custom_delim=args.delim,
         linebreak=args.linebreak,
         prefix=args.prefix,
