@@ -115,9 +115,9 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderDictionaryTable(filter = '') {
     if (!dictTableBody) return;
     dictTableBody.innerHTML = '';
-    const q = filter.trim().toLowerCase();
+    const q = filter.toLowerCase();
     const filtered = currentDictionary.filter(p => 
-      p.from.toLowerCase().includes(q) || p.to.toLowerCase().includes(q)
+      p.from.toLowerCase().includes(q) || (p.to && p.to.toLowerCase().includes(q))
     );
 
     if (filtered.length === 0) {
@@ -129,8 +129,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50 dark:hover:bg-slate-800/40 transition';
         tr.innerHTML = `
-          <td class="px-4 py-2.5 font-medium text-slate-800 dark:text-slate-200">${escapeHtml(pair.from)}</td>
-          <td class="px-4 py-2.5 text-purple-600 dark:text-purple-400 font-semibold">${escapeHtml(pair.to)}</td>
+          <td class="px-4 py-2.5 font-medium text-slate-800 dark:text-slate-200">
+            <span class="inline-block px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono whitespace-pre">${escapeHtml(pair.from)}</span>
+          </td>
+          <td class="px-4 py-2.5 text-purple-600 dark:text-purple-400 font-semibold">
+            <span class="inline-block px-2 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 border border-purple-200/60 dark:border-purple-800/40 font-mono whitespace-pre">${escapeHtml(pair.to)}</span>
+          </td>
           <td class="px-4 py-2.5 text-right">
             <button class="btn-delete-pair text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 p-1 rounded transition" data-index="${originalIndex}" title="Xóa từ này">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -166,19 +170,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const sorted = [...currentDictionary].sort((a, b) => b.from.length - a.from.length);
 
     for (const pair of sorted) {
-      if (!pair.from || !pair.to) continue;
+      if (!pair.from || pair.to === undefined) continue;
       const escaped = escapeRegExp(pair.from);
       const regex = new RegExp(escaped, 'gi');
 
       result = result.replace(regex, (match) => {
-        // Smart case preservation
-        if (match === match.toUpperCase()) {
+        // 1. All uppercase
+        if (match === match.toUpperCase() && match !== match.toLowerCase()) {
           return pair.to.toUpperCase();
         }
-        if (match[0] === match[0].toUpperCase()) {
-          return pair.to.charAt(0).toUpperCase() + pair.to.slice(1);
+        // 2. Starts with capital letter (e.g. "Ít-ra-en", "En", "Á")
+        if (match[0] && match[0] === match[0].toUpperCase() && match[0] !== match[0].toLowerCase()) {
+          return pair.to.replace(/\S/, (c) => c.toUpperCase());
         }
-        return pair.to.toLowerCase();
+        // 3. Exact replacement (preserves spaces, e.g. ' ên')
+        return pair.to;
       });
     }
     return result;
@@ -964,9 +970,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (dictAddForm) {
     dictAddForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      const fromVal = dictInputFrom.value.trim();
-      const toVal = dictInputTo.value.trim();
-      if (!fromVal || !toVal) return;
+      const fromVal = dictInputFrom.value;
+      const toVal = dictInputTo.value;
+      if (!fromVal || toVal === undefined) return;
 
       // Check if already exists
       const existingIdx = currentDictionary.findIndex(p => p.from.toLowerCase() === fromVal.toLowerCase());

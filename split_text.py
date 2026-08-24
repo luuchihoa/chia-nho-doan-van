@@ -55,7 +55,7 @@ def apply_dictionary_replacements(text: str, custom_dict: dict = None) -> str:
     sorted_keys = sorted(d.keys(), key=len, reverse=True)
     for from_word in sorted_keys:
         to_word = d[from_word]
-        if not from_word or not to_word:
+        if not from_word or to_word is None:
             continue
         
         escaped = re.escape(from_word)
@@ -63,11 +63,14 @@ def apply_dictionary_replacements(text: str, custom_dict: dict = None) -> str:
         
         def repl(match):
             m = match.group(0)
-            if m.isupper():
+            # 1. Toàn bộ chữ hoa
+            if m.isupper() and m.lower() != m.upper():
                 return to_word.upper()
-            if m and m[0].isupper():
-                return to_word[0].upper() + to_word[1:]
-            return to_word.lower()
+            # 2. Bắt đầu bằng chữ hoa
+            if m and m[0].isupper() and m[0].lower() != m[0].upper():
+                return re.sub(r'\S', lambda c: c.group(0).upper(), to_word, count=1)
+            # 3. Giữ nguyên
+            return to_word
         
         result = pattern.sub(repl, result)
     return result
