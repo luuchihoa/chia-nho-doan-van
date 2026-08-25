@@ -66,6 +66,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const toastMessage = document.getElementById('toast-message');
   const presetButtons = document.querySelectorAll('.preset-btn');
 
+  // Output View Switcher & Line-by-Line List
+  const viewModeText = document.getElementById('view-mode-text');
+  const viewModeLines = document.getElementById('view-mode-lines');
+  const outputLinesContainer = document.getElementById('output-lines-container');
+  const outputLinesList = document.getElementById('output-lines-list');
+  const outputLinesEmpty = document.getElementById('output-lines-empty');
+  let currentOutputChunks = [];
+
   // Default Replacement Dictionary
   const DEFAULT_DICTIONARY = [
     { from: 'Ít-ra-en', to: 'Ít ra ên' },
@@ -708,11 +716,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Main Processing Function
+    // Main Processing Function
   function processText() {
     let raw = inputText.value;
     if (!raw.trim()) {
       outputText.value = '';
+      currentOutputChunks = [];
+      renderOutputLines([]);
+      if (fullscreenModal && !fullscreenModal.classList.contains('hidden')) {
+        renderModalLines([]);
+      }
       updateStats(0);
       return;
     }
@@ -793,6 +806,11 @@ document.addEventListener('DOMContentLoaded', () => {
     else if (lineStyle === 'numbered_pipe') separator = ' | ';
 
     outputText.value = chunks.join(separator);
+    currentOutputChunks = chunks;
+    renderOutputLines(chunks);
+    if (fullscreenModal && !fullscreenModal.classList.contains('hidden')) {
+      renderModalLines(chunks);
+    }
     updateStats(chunks.length);
   }
 
@@ -812,6 +830,140 @@ document.addEventListener('DOMContentLoaded', () => {
     outWords.textContent = countWords(outVal).toLocaleString('vi-VN');
     outParagraphs.textContent = outputParagraphCount.toLocaleString('vi-VN');
   }
+
+  // Render Output Lines List with Copy Buttons
+  function renderOutputLines(chunks) {
+    if (!outputLinesList || !outputLinesEmpty) return;
+    if (!chunks || chunks.length === 0) {
+      outputLinesList.innerHTML = '';
+      outputLinesEmpty.classList.remove('hidden');
+      return;
+    }
+
+    outputLinesEmpty.classList.add('hidden');
+    outputLinesList.innerHTML = chunks.map((chunk, index) => {
+      const wCount = countWords(chunk);
+      return `
+        <div class="group relative bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/60 rounded-xl p-3 shadow-2xs hover:shadow-xs transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="flex items-start gap-2.5 flex-1 min-w-0">
+            <span class="inline-flex items-center justify-center shrink-0 min-w-[28px] h-5.5 px-1.5 bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-400 text-[11px] font-bold rounded-md font-mono mt-0.5 select-none">#${index + 1}</span>
+            <p class="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed break-words font-sans flex-1 select-all">${escapeHtml(chunk)}</p>
+          </div>
+          <div class="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 dark:border-slate-800/80">
+            <span class="text-[11px] text-slate-400 dark:text-slate-500 font-medium whitespace-nowrap">${wCount} từ</span>
+            <button type="button" class="btn-copy-line inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50 hover:bg-indigo-100 dark:bg-slate-800 dark:hover:bg-slate-700 transition active:scale-95 cursor-pointer" data-chunk-index="${index}" title="Sao chép riêng dòng #${index + 1}">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Copy</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // Render Fullscreen Modal Paragraph Cards with Copy Buttons
+  function renderModalLines(chunks) {
+    const modalLinesContainer = document.getElementById('modal-lines-container');
+    if (!modalLinesContainer) return;
+    if (!chunks || chunks.length === 0) {
+      modalLinesContainer.innerHTML = '<div class="p-8 text-center text-slate-400 text-sm">Chưa có kết quả chia đoạn.</div>';
+      return;
+    }
+
+    modalLinesContainer.innerHTML = chunks.map((chunk, index) => {
+      const wCount = countWords(chunk);
+      return `
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-xs hover:border-indigo-400 dark:hover:border-indigo-500/60 transition">
+          <div class="flex items-center justify-between gap-3 mb-2.5 pb-2 border-b border-slate-100 dark:border-slate-800">
+            <span class="inline-flex items-center px-2 py-0.5 bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 text-xs font-bold rounded font-mono">Đoạn #${index + 1} (${wCount} từ)</span>
+            <button type="button" class="btn-copy-modal-line inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 transition active:scale-95 shadow-2xs cursor-pointer" data-chunk-index="${index}" title="Sao chép riêng đoạn này">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Sao chép đoạn</span>
+            </button>
+          </div>
+          <p class="modal-paragraph-text text-slate-800 dark:text-slate-100 leading-relaxed break-words font-sans transition-all select-all" style="font-size: ${currentModalFontSize}px">${escapeHtml(chunk)}</p>
+        </div>
+      `;
+    }).join('');
+
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // Handle 1-click Line Copy
+  async function copyTextToClipboard(text, btnElement, successLabel = 'Đã chép!') {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (btnElement) {
+        const originalContent = btnElement.innerHTML;
+        btnElement.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-500"></i><span class="text-emerald-600 dark:text-emerald-400 font-bold">${successLabel}</span>`;
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => {
+          btnElement.innerHTML = originalContent;
+          if (window.lucide) lucide.createIcons();
+        }, 1500);
+      }
+      return true;
+    } catch (err) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      if (btnElement) {
+        const originalContent = btnElement.innerHTML;
+        btnElement.innerHTML = `<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-500"></i><span class="text-emerald-600 dark:text-emerald-400 font-bold">${successLabel}</span>`;
+        if (window.lucide) lucide.createIcons();
+        setTimeout(() => {
+          btnElement.innerHTML = originalContent;
+          if (window.lucide) lucide.createIcons();
+        }, 1500);
+      }
+      return true;
+    }
+  }
+
+  // Event Delegation for Line Copy Buttons
+  if (outputLinesList) {
+    outputLinesList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.btn-copy-line');
+      if (!btn) return;
+      const idx = parseInt(btn.getAttribute('data-chunk-index'));
+      if (isNaN(idx) || !currentOutputChunks[idx]) return;
+      const textToCopy = currentOutputChunks[idx];
+      await copyTextToClipboard(textToCopy, btn, 'Đã copy!');
+      showToast(`Đã sao chép dòng #${idx + 1}!`);
+    });
+  }
+
+  // Output View Switcher (Toàn văn vs Từng dòng)
+  function setOutputViewMode(mode) {
+    if (!viewModeText || !viewModeLines || !outputText || !outputLinesContainer) return;
+    if (mode === 'lines') {
+      viewModeLines.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+      viewModeLines.classList.remove('text-slate-600', 'dark:text-slate-400');
+      viewModeText.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+      viewModeText.classList.add('text-slate-600', 'dark:text-slate-400');
+
+      outputText.classList.add('hidden');
+      outputLinesContainer.classList.remove('hidden');
+    } else {
+      viewModeText.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+      viewModeText.classList.remove('text-slate-600', 'dark:text-slate-400');
+      viewModeLines.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+      viewModeLines.classList.add('text-slate-600', 'dark:text-slate-400');
+
+      outputText.classList.remove('hidden');
+      outputLinesContainer.classList.add('hidden');
+    }
+  }
+
+  if (viewModeText) viewModeText.addEventListener('click', () => setOutputViewMode('text'));
+  if (viewModeLines) viewModeLines.addEventListener('click', () => setOutputViewMode('lines'));
 
   function triggerProcess() {
     if (liveUpdate.checked) {
@@ -959,6 +1111,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnFullscreen = document.getElementById('btn-fullscreen');
   const fullscreenModal = document.getElementById('fullscreen-modal');
   const modalContent = document.getElementById('modal-content');
+  const modalLinesContainer = document.getElementById('modal-lines-container');
+  const modalViewLines = document.getElementById('modal-view-lines');
+  const modalViewText = document.getElementById('modal-view-text');
   const modalBtnClose = document.getElementById('modal-btn-close');
   const modalBtnCopy = document.getElementById('modal-btn-copy');
   const modalCopyText = document.getElementById('modal-copy-text');
@@ -973,8 +1128,52 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentModalFontSize = 18;
 
   function updateModalFontSize() {
-    modalContent.style.fontSize = `${currentModalFontSize}px`;
-    modalFontSizeLabel.textContent = `${currentModalFontSize}px`;
+    if (modalContent) modalContent.style.fontSize = `${currentModalFontSize}px`;
+    if (modalFontSizeLabel) modalFontSizeLabel.textContent = `${currentModalFontSize}px`;
+    const pEls = document.querySelectorAll('.modal-paragraph-text');
+    pEls.forEach(p => p.style.fontSize = `${currentModalFontSize}px`);
+  }
+
+  function setModalViewMode(mode) {
+    if (mode === 'text') {
+      if (modalViewText) {
+        modalViewText.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+        modalViewText.classList.remove('text-slate-600', 'dark:text-slate-400');
+      }
+      if (modalViewLines) {
+        modalViewLines.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+        modalViewLines.classList.add('text-slate-600', 'dark:text-slate-400');
+      }
+      if (modalContent) modalContent.classList.remove('hidden');
+      if (modalLinesContainer) modalLinesContainer.classList.add('hidden');
+    } else {
+      if (modalViewLines) {
+        modalViewLines.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+        modalViewLines.classList.remove('text-slate-600', 'dark:text-slate-400');
+      }
+      if (modalViewText) {
+        modalViewText.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+        modalViewText.classList.add('text-slate-600', 'dark:text-slate-400');
+      }
+      if (modalContent) modalContent.classList.add('hidden');
+      if (modalLinesContainer) modalLinesContainer.classList.remove('hidden');
+    }
+  }
+
+  if (modalViewLines) modalViewLines.addEventListener('click', () => setModalViewMode('lines'));
+  if (modalViewText) modalViewText.addEventListener('click', () => setModalViewMode('text'));
+
+  // Event Delegation for Modal Line Copy Buttons
+  if (modalLinesContainer) {
+    modalLinesContainer.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.btn-copy-modal-line');
+      if (!btn) return;
+      const idx = parseInt(btn.getAttribute('data-chunk-index'));
+      if (isNaN(idx) || !currentOutputChunks[idx]) return;
+      const textToCopy = currentOutputChunks[idx];
+      await copyTextToClipboard(textToCopy, btn, 'Đã chép!');
+      showToast(`Đã sao chép đoạn #${idx + 1}!`);
+    });
   }
 
   function openFullscreenModal() {
@@ -983,6 +1182,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
     modalContent.textContent = outputText.value;
+    renderModalLines(currentOutputChunks);
     modalChars.textContent = outChars.textContent;
     modalWords.textContent = outWords.textContent;
     modalParagraphs.textContent = outParagraphs.textContent;
