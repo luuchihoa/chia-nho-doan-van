@@ -414,6 +414,27 @@ def split_by_custom_delimiters(text: str, input_delim: str) -> list[str]:
     pattern = re.compile('|'.join(pattern_parts))
     return [s.strip() for s in pattern.split(text) if s.strip()]
 
+def normalize_ending_period(text: str) -> str:
+    """Tự động thêm dấu chấm vào cuối mỗi đoạn, nếu đoạn có dấu khác thì chuyển về dấu chấm."""
+    if not text or not text.strip():
+        return text
+    s = text.strip()
+
+    # Khớp dấu ngoặc / dấu nháy ở cuối câu: e.g. '“', '”', '"', ')', ']'
+    quote_match = re.match(r'^(.*?)(([”"\'\)\]»]+))$', s)
+    if quote_match:
+        main_text = quote_match.group(1).strip()
+        quotes = quote_match.group(2)
+        main_text = re.sub(r'[.,;:!?…~–—\-\s]+$', '', main_text)
+        if main_text:
+            return f"{main_text}.{quotes}"
+        return f"{main_text}{quotes}"
+
+    s = re.sub(r'[.,;:!?…~–—\-\s]+$', '', s)
+    if s:
+        return s + "."
+    return text
+
 def apply_prefix(chunks: list[str], prefix_style: str) -> list[str]:
     """Thêm tiền tố / đánh số đoạn."""
     formatted = []
@@ -451,6 +472,7 @@ def process_text(
     linebreak: str = 'double',
     prefix: str = 'none',
     capitalize: bool = True,
+    ending_period: bool = True,
     smart_abbrev: bool = True,
     include_commas: bool = True,
     remove_hyphens: bool = True,
@@ -462,19 +484,26 @@ def process_text(
     if not text.strip():
         return ""
 
+    # Bảng đổi từ phiên âm
     if use_dict:
         text = apply_dictionary_replacements(text, custom_dict, match_case=match_case)
 
-    # Bảo vệ token trước khi xử lý
-    protected, token_map = protect_tokens(text, smart_abbrev)
-    protected = ensure_punctuation_spacing(protected)
-    if remove_hyphens:
-        protected = convert_hyphens_to_spaces(protected)
-    cleaned = clean_text(protected)
+    # Bảo vệ token viết tắt
+    if smart_abbrev:
+        protected_text, token_map = protect_tokens(text)
+    else:
+        protected_text, token_map = text, {}
 
+    # Chuẩn hóa khoảng trắng & dấu câu
+    cleaned = ensure_punctuation_spacing(protected_text)
+    if remove_hyphens:
+        cleaned = convert_hyphens_to_spaces(cleaned)
+    cleaned = clean_text(cleaned)
+
+    # Phân đoạn theo chế độ
     if mode == 'words_punct':
-        raw_chunks = split_by_words_and_punct(cleaned, min_words=min_words, max_words=max(min_words, param), include_commas=include_commas, smart_abbrev=False)
-        chunks = [restore_tokens(c, token_map) for c in raw_chunks]
+        chunks = split_by_words_and_punct(cleaned, min_words=min_words, max_words=max(min_words, param), include_commas=include_commas, smart_abbrev=False)
+        chunks = [restore_tokens(c, token_map) for c in chunks]
     elif mode == 'sentences':
         pattern = re.compile(r'([^.!?…]+[.!?…]+["\'”’»\)]*)(\s+|$)')
         sentences = []
@@ -509,7 +538,7 @@ def process_text(
     else:
         chunks = [restore_tokens(cleaned, token_map)]
 
-    # Clean & Capitalize
+    # Clean & Capitalize & Ending Period
     cleaned_chunks = []
     for c in chunks:
         if remove_hyphens:
@@ -518,6 +547,8 @@ def process_text(
         if c:
             if capitalize:
                 c = c[0].upper() + c[1:]
+            if ending_period:
+                c = normalize_ending_period(c)
             cleaned_chunks.append(c)
 
     # Prefix
@@ -544,6 +575,7 @@ def main():
     parser.add_argument("-l", "--linebreak", choices=['single', 'double', 'dash'], default='double', help="Kiểu ngắt dòng: single (\\n), double (\\n\\n), dash (---)")
     parser.add_argument("-p", "--prefix", choices=['none', 'literal_newline', 'slash_n', 'newline', 'number_dot', 'number_bracket', 'paragraph_label', 'part_label', 'dash', 'bullet', 'arrow'], default='none', help="Kiểu đánh số / tiền tố đoạn")
     parser.add_argument("--no-cap", action="store_true", help="Không tự động viết hoa đầu đoạn")
+    parser.add_argument("--no-ending-period", action="store_true", help="Không tự động kết thúc mỗi đoạn bằng dấu chấm (.)")
     parser.add_argument("--no-comma", action="store_true", help="Không ngắt ở dấu phẩy (chỉ ngắt ở . ! ? ; :) trong mode words_punct")
     parser.add_argument("--keep-hyphens", action="store_true", help="Giữ nguyên dấu gạch nối trong từ phiên âm (không đổi thành dấu cách)")
     parser.add_argument("--no-dict", action="store_true", help="Không áp dụng bảng đổi từ phiên âm tự động (ít-ra-en -> ít ra ên)")
@@ -572,6 +604,7 @@ def main():
         linebreak=args.linebreak,
         prefix=args.prefix,
         capitalize=not args.no_cap,
+        ending_period=not args.no_ending_period,
         smart_abbrev=True,
         include_commas=not args.no_comma,
         remove_hyphens=not args.keep_hyphens,

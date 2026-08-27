@@ -23,6 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const optRemoveHyphens = document.getElementById('opt-remove-hyphens');
   const optBreakCommas = document.getElementById('opt-break-commas');
   const optCleanSpaces = document.getElementById('opt-clean-spaces');
+  const optEndingPeriod = document.getElementById('opt-ending-period');
   const optCapitalize = document.getElementById('opt-capitalize');
   const optRemoveEmpty = document.getElementById('opt-remove-empty');
   const optSmartAbbrev = document.getElementById('opt-smart-abbrev');
@@ -738,6 +739,31 @@ document.addEventListener('DOMContentLoaded', () => {
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
+  // Normalize Ending Period: Ensure each chunk ends with '.' (replace other trailing punctuation with '.')
+  function normalizeEndingPeriod(text) {
+    if (!optEndingPeriod || !optEndingPeriod.checked || !text || !text.trim()) return text;
+    let str = text.trim();
+
+    // Check closing quotes/brackets at the end: e.g., '“', '”', '"', ')', ']'
+    const trailingQuoteMatch = str.match(/^(.*?)(([”"'\)\]»]+))$/);
+    if (trailingQuoteMatch) {
+      let mainText = trailingQuoteMatch[1].trim();
+      let quotes = trailingQuoteMatch[2];
+      mainText = mainText.replace(/[.,;:!?…~–—\-\s]+$/u, '');
+      if (mainText.length > 0) {
+        return `${mainText}.${quotes}`;
+      }
+      return `${mainText}${quotes}`;
+    }
+
+    // Regular text: strip any trailing punctuation/whitespace and add '.'
+    str = str.replace(/[.,;:!?…~–—\-\s]+$/u, '');
+    if (str.length > 0) {
+      return str + '.';
+    }
+    return text;
+  }
+
   // Apply Prefix Formatting
   function applyPrefix(chunks) {
     const style = prefixStyle.value;
@@ -840,11 +866,12 @@ document.addEventListener('DOMContentLoaded', () => {
       chunks = clauses;
     }
 
-    // Process chunk contents (convert hyphens, clean, capitalize, remove empty)
+    // Process chunk contents (convert hyphens, clean, capitalize, normalize ending period, remove empty)
     chunks = chunks
       .map(c => convertHyphensToSpaces(c))
       .map(c => cleanText(c))
-      .map(c => capitalizeFirst(c));
+      .map(c => capitalizeFirst(c))
+      .map(c => normalizeEndingPeriod(c));
 
     if (optRemoveEmpty.checked) {
       chunks = chunks.filter(c => c.trim().length > 0);
@@ -1067,6 +1094,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (optRemoveHyphens) optRemoveHyphens.addEventListener('change', triggerProcess);
   if (optBreakCommas) optBreakCommas.addEventListener('change', triggerProcess);
+  if (optEndingPeriod) optEndingPeriod.addEventListener('change', triggerProcess);
   optCleanSpaces.addEventListener('change', triggerProcess);
   optCapitalize.addEventListener('change', triggerProcess);
   optRemoveEmpty.addEventListener('change', triggerProcess);
