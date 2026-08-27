@@ -647,10 +647,65 @@ document.addEventListener('DOMContentLoaded', () => {
     return result.filter(c => c.trim().length > 0);
   }
 
-  // Split by Custom Delimiter
-  function splitByCustomDelimiter(text, delim) {
-    if (!delim) return [text];
-    return text.split(delim).map(s => s.trim()).filter(s => s.length > 0);
+  // Parse single or multiple custom delimiters intelligently (e.g. "|,|.|" or "| , ." or ".,;" or "---, ###" or "\n")
+  function parseCustomDelimiters(input, text = '') {
+    if (!input || !input.trim()) return ['.'];
+    const raw = input.trim();
+
+    // 1. Literal exact multi-character match in text (e.g. "---", "###", " | ")
+    if (raw.length > 1 && text && text.includes(raw)) {
+      return [raw];
+    }
+
+    // 2. Handle escape characters \n, \t
+    if (raw === '\\n') return ['\n'];
+    if (raw === '\\t') return ['\t'];
+
+    // 3. If user typed regex character set like "[|.,]"
+    const bracketMatch = raw.match(/^\[(.*)\]$/);
+    if (bracketMatch) {
+      return Array.from(new Set(bracketMatch[1].split(''))).filter(Boolean);
+    }
+
+    // 4. Clean tokens (replace \n, \t)
+    const cleanTokens = raw.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+
+    // 5. Check if user separated multi-char words by comma/pipe/space (e.g. "---, ###, === ")
+    const commaSeparated = cleanTokens.split(/[\s,;|]+/).filter(Boolean);
+    if (commaSeparated.length > 1 && commaSeparated.some(t => t.length > 1)) {
+      return commaSeparated;
+    }
+
+    // 6. If user typed multiple symbols/characters (e.g. "|,|.|" or "| , ." or ".,;" or "|;.!,"):
+    const charSet = new Set();
+    for (let char of cleanTokens) {
+      if (char !== ' ' && char !== '\t') {
+        charSet.add(char);
+      }
+    }
+    const extractedChars = Array.from(charSet);
+    if (extractedChars.length > 1) {
+      return extractedChars;
+    }
+
+    return [raw];
+  }
+
+  // Split by Custom Delimiters (Single or Multiple)
+  function splitByCustomDelimiters(text, inputDelim) {
+    if (!text) return [];
+    const delims = parseCustomDelimiters(inputDelim, text);
+
+    // Sort by length descending (so "---" is checked before "-")
+    const sorted = [...delims].sort((a, b) => b.length - a.length);
+    const regexPattern = sorted.map(d => {
+      if (d === '\n') return '\\n';
+      if (d === '\t') return '\\t';
+      return escapeRegExp(d);
+    }).join('|');
+
+    const regex = new RegExp(regexPattern, 'g');
+    return text.split(regex).map(s => s.trim()).filter(s => s.length > 0);
   }
 
   // Clean & Format Text
@@ -773,7 +828,7 @@ document.addEventListener('DOMContentLoaded', () => {
       chunks = splitByCharCount(cleaned, maxChars).map(c => restoreTokens(c, map));
     } else if (mode === 'delimiters') {
       const delim = paramCustomDelim.value || '.';
-      chunks = cleaned.split(delim).map(s => restoreTokens(s.trim(), map)).filter(s => s.length > 0);
+      chunks = splitByCustomDelimiters(cleaned, delim).map(s => restoreTokens(s.trim(), map)).filter(s => s.length > 0);
     } else if (mode === 'commas') {
       const regex = /([^,;:!?.…\n]+[,;:!?.…]*)/g;
       const clauses = [];

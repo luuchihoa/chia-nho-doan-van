@@ -358,6 +358,62 @@ def split_by_chars(text: str, max_chars: int, smart_abbrev: bool = True) -> list
         chunks.append(current_chunk.strip())
     return chunks
 
+def parse_custom_delimiters(input_delim: str, text: str = "") -> list[str]:
+    """Phân tích ký tự phân cách đơn hoặc danh sách nhiều ký tự phân cách (ví dụ: '|,|.|', '| , .', '.,;', '---, ###')."""
+    if not input_delim or not input_delim.strip():
+        return ['.']
+    raw = input_delim.strip()
+
+    # 1. Khớp chính xác chuỗi nhiều ký tự trong văn bản (ví dụ: "---", "###", " | ")
+    if len(raw) > 1 and text and raw in text:
+        return [raw]
+
+    # 2. Xử lý ký tự escape \n, \t
+    if raw == r'\n':
+        return ['\n']
+    if raw == r'\t':
+        return ['\t']
+
+    # 3. Ký tự trong ngoặc vuông regex như "[|.,]"
+    bracket_match = re.match(r'^\[(.*)\]$', raw)
+    if bracket_match:
+        return list(dict.fromkeys(bracket_match.group(1)))
+
+    clean = raw.replace(r'\n', '\n').replace(r'\t', '\t')
+
+    # 4. Kiểm tra các từ nhiều ký tự phân tách bằng dấu phẩy/gạch/khoảng trắng (ví dụ: "---, ###, ===")
+    parts = [p for p in re.split(r'[\s,;|]+', clean) if p]
+    if len(parts) > 1 and any(len(p) > 1 for p in parts):
+        return parts
+
+    # 5. Lấy danh sách các ký tự dấu câu đơn lẻ (ví dụ: "|,|.|" -> ['|', ',', '.'])
+    char_set = []
+    for ch in clean:
+        if ch not in (' ', '\t') and ch not in char_set:
+            char_set.append(ch)
+
+    if len(char_set) > 1:
+        return char_set
+
+    return [raw]
+
+def split_by_custom_delimiters(text: str, input_delim: str) -> list[str]:
+    """Tách văn bản theo 1 hoặc nhiều ký tự phân cách tùy chỉnh."""
+    if not text:
+        return []
+    delims = parse_custom_delimiters(input_delim, text)
+    sorted_delims = sorted(delims, key=len, reverse=True)
+    pattern_parts = []
+    for d in sorted_delims:
+        if d == '\n':
+            pattern_parts.append(r'\n')
+        elif d == '\t':
+            pattern_parts.append(r'\t')
+        else:
+            pattern_parts.append(re.escape(d))
+    pattern = re.compile('|'.join(pattern_parts))
+    return [s.strip() for s in pattern.split(text) if s.strip()]
+
 def apply_prefix(chunks: list[str], prefix_style: str) -> list[str]:
     """Thêm tiền tố / đánh số đoạn."""
     formatted = []
@@ -441,7 +497,7 @@ def process_text(
         chunks = split_by_chars(cleaned, max(10, param), smart_abbrev=False)
         chunks = [restore_tokens(c, token_map) for c in chunks]
     elif mode == 'delimiters':
-        chunks = [restore_tokens(s.strip(), token_map) for s in cleaned.split(custom_delim) if s.strip()]
+        chunks = [restore_tokens(s.strip(), token_map) for s in split_by_custom_delimiters(cleaned, custom_delim) if s.strip()]
     elif mode == 'commas':
         pattern = re.compile(r'([^,;:!?.…\n]+[,;:!?.…]*)')
         clauses = []
