@@ -182,73 +182,50 @@ def count_words(text: str) -> int:
     words = re.findall(r'[\wÀ-ỹ]+', replaced)
     return len(words)
 
-def split_by_words(text: str, min_words: int = 1, max_words: int = 30, smart_abbrev: bool = True) -> list[str]:
-    """Tách theo giới hạn số từ thuần túy với bảo toàn ranh giới câu và ngưỡng tối thiểu."""
-    min_words = max(1, min_words)
-    max_words = max(min_words, max_words)
+DANGLING_END_WORDS = {
+    'và', 'hoặc', 'nhưng', 'mà', 'nên', 'vì', 'do', 'để', 'cho', 'với', 'trong', 'ngoài', 'ở', 'tại', 'của',
+    'các', 'những', 'mọi', 'từng', 'mỗi', 'nếu', 'hễ', 'thì', 'rằng', 'là', 'như', 'bởi'
+}
 
-    sentences = split_into_sentences(text, smart_abbrev)
-    chunks = []
-    current_chunk = []
+def split_long_clause(clause: str, min_words: int, max_words: int) -> list[str]:
+    """Tách mệnh đề quá dài thành các phần nhỏ mà không ngắt cụm từ lơ lửng."""
+    words = clause.split()
+    result = []
+    current = []
     current_count = 0
 
-    for sent in sentences:
-        count = count_words(sent)
-        if count == 0:
-            continue
+    for i in range(len(words)):
+        w = words[i]
+        w_cnt = count_words(w)
 
-        if count > max_words:
-            if current_chunk:
-                chunks.append(" ".join(current_chunk))
-                current_chunk = []
-                current_count = 0
-            units = sent.split()
-            sub_chunk = []
-            sub_count = 0
-            for u in units:
-                u_cnt = count_words(u)
-                if sub_count + u_cnt <= max_words:
-                    sub_chunk.append(u)
-                    sub_count += u_cnt
-                else:
-                    if sub_chunk:
-                        chunks.append(" ".join(sub_chunk))
-                    sub_chunk = [u]
-                    sub_count = u_cnt
-            if sub_chunk:
-                if sub_count < min_words and chunks:
-                    chunks[-1] += " " + " ".join(sub_chunk)
-                else:
-                    current_chunk = sub_chunk
-                    current_count = sub_count
-        elif current_count + count <= max_words:
-            current_chunk.append(sent)
-            current_count += count
+        if current_count + w_cnt <= max_words:
+            current.append(w)
+            current_count += w_cnt
         else:
-            if current_chunk:
-                chunks.append(" ".join(current_chunk))
-            current_chunk = [sent]
-            current_count = count
+            if len(current) > 1:
+                last_w = re.sub(r'[^\w]', '', current[-1].lower())
+                if last_w in DANGLING_END_WORDS and current_count - 1 >= min_words:
+                    popped = current.pop()
+                    current_count -= count_words(popped)
+                    result.append(" ".join(current))
+                    current = [popped, w]
+                    current_count = count_words(popped) + w_cnt
+                    continue
+            if current:
+                result.append(" ".join(current))
+            current = [w]
+            current_count = w_cnt
 
-    if current_chunk:
-        if current_count < min_words and chunks:
-            chunks[-1] += " " + " ".join(current_chunk)
-        else:
-            chunks.append(" ".join(current_chunk))
+    if current:
+        result.append(" ".join(current))
+    return result
 
-    # Merge any remaining chunk < min_words
-    result = []
-    for c in chunks:
-        cnt = count_words(c)
-        if cnt < min_words and result:
-            result[-1] += " " + c
-        else:
-            result.append(c)
-
-    return [c for c in result if c.strip()]
+def split_by_words(text: str, min_words: int = 1, max_words: int = 30, smart_abbrev: bool = True) -> list[str]:
+    """Tách theo số từ kết hợp bảo vệ cấu trúc câu và ngưỡng tối thiểu."""
+    return split_by_words_and_punct(text, min_words=min_words, max_words=max_words, include_commas=True, smart_abbrev=smart_abbrev)
 
 def split_by_words_and_punct(text: str, min_words: int = 1, max_words: int = 25, include_commas: bool = True, smart_abbrev: bool = True) -> list[str]:
-    """Tách theo giới hạn số từ kết hợp ngắt dấu câu (; . : ! ,) và ngưỡng tối thiểu."""
+    """Tách theo giới hạn số từ tối ưu (DP) kết hợp ngắt dấu câu (; . : ! ,) và ngưỡng tối thiểu."""
     if not text.strip():
         return []
     min_words = max(1, min_words)
@@ -259,70 +236,78 @@ def split_by_words_and_punct(text: str, min_words: int = 1, max_words: int = 25,
     else:
         pattern = re.compile(r'([^.!?…;:\n]+[.!?…;:\n]*["\'”’»\)]*)(\s+|$)')
 
-    clauses = []
+    raw_clauses = []
     for match in pattern.finditer(text):
         c = match.group(1).strip()
         if c:
-            clauses.append(c)
+            raw_clauses.append(c)
+
+    clauses = []
+    for rc in raw_clauses:
+        cnt = count_words(rc)
+        if cnt > max_words:
+            clauses.extend(split_long_clause(rc, min_words, max_words))
+        else:
+            clauses.append(rc)
+
+    n = len(clauses)
+    if n == 0:
+        return []
+
+    clause_word_counts = [count_words(c) for c in clauses]
+
+    # Quy hoạch động (DP): tìm cách chia tối ưu toàn cục, cam kết 100% không vượt max_words
+    dp = [float('inf')] * (n + 1)
+    next_split = [-1] * (n + 1)
+    dp[n] = 0
+
+    for i in range(n - 1, -1, -1):
+        current_words = 0
+        for j in range(i, n):
+            current_words += clause_word_counts[j]
+
+            # RÀNG BUỘC CỨNG: TUYỆT ĐỐI KHÔNG VƯỢT max_words
+            if current_words > max_words:
+                break
+
+            # Hàm phạt:
+            if current_words < min_words:
+                shortage = min_words - current_words
+                penalty = 1000 * (shortage * shortage)
+            else:
+                target = min(max_words, min_words + int((max_words - min_words) * 0.7))
+                diff = abs(current_words - target)
+                penalty = diff * diff
+
+            total_cost = penalty + dp[j + 1]
+            if total_cost < dp[i]:
+                dp[i] = total_cost
+                next_split[i] = j + 1
 
     chunks = []
-    current_chunk = []
-    current_word_count = 0
+    curr = 0
+    while curr < n:
+        nxt = next_split[curr]
+        if nxt == -1 or nxt <= curr:
+            nxt = curr + 1
+        chunk_text = " ".join(clauses[curr:nxt])
+        chunks.append(chunk_text)
+        curr = nxt
 
-    for clause in clauses:
-        count = count_words(clause)
-        if count == 0:
-            continue
-
-        if current_word_count + count <= max_words:
-            current_chunk.append(clause)
-            current_word_count += count
-        else:
-            if current_chunk:
-                chunks.append(' '.join(current_chunk))
-                current_chunk = []
-                current_word_count = 0
-
-            if count > max_words:
-                units = clause.split()
-                sub_chunk = []
-                sub_count = 0
-                for u in units:
-                    u_cnt = count_words(u)
-                    if sub_count + u_cnt <= max_words:
-                        sub_chunk.append(u)
-                        sub_count += u_cnt
-                    else:
-                        if sub_chunk:
-                            chunks.append(" ".join(sub_chunk))
-                        sub_chunk = [u]
-                        sub_count = u_cnt
-                if sub_chunk:
-                    if sub_count < min_words and chunks:
-                        chunks[-1] += " " + " ".join(sub_chunk)
-                    else:
-                        current_chunk = sub_chunk
-                        current_word_count = sub_count
-            else:
-                current_chunk.append(clause)
-                current_word_count = count
-
-    if current_chunk:
-        if current_word_count < min_words and chunks:
-            chunks[-1] += " " + " ".join(current_chunk)
-        else:
-            chunks.append(' '.join(current_chunk))
-
-    # Merge any remaining chunk < min_words
-    result = []
+    # Gộp đoạn cuối nếu thiếu từ VÀ không làm vượt max_words
+    final_chunks = []
     for c in chunks:
         cnt = count_words(c)
-        if cnt < min_words and result:
-            result[-1] += " " + c
+        if cnt < min_words and final_chunks:
+            prev = final_chunks[-1]
+            if count_words(prev) + cnt <= max_words:
+                final_chunks[-1] = prev + " " + c
+            else:
+                final_chunks.append(c)
         else:
-            result.append(c)
+            final_chunks.append(c)
 
-    return [c for c in result if c.strip()]
+    return [c for c in final_chunks if c.strip()]
 
 def split_by_chars(text: str, max_chars: int, smart_abbrev: bool = True) -> list[str]:
     """Tách theo giới hạn số ký tự tối đa mỗi đoạn."""

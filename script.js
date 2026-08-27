@@ -435,127 +435,56 @@ document.addEventListener('DOMContentLoaded', () => {
     return words ? words.length : 0;
   }
 
-  // Split by Word Limit with Smart Boundary Preservation and Minimum Word Threshold
-  function splitByWordCount(text, minWords, maxWords) {
-    minWords = Math.max(1, parseInt(minWords) || 1);
-    maxWords = Math.max(minWords, parseInt(maxWords) || 30);
+  // Dangling prepositions / conjunctions that should not be left at the end of a chunk
+  const DANGLING_END_WORDS = new Set([
+    'và', 'hoặc', 'nhưng', 'mà', 'nên', 'vì', 'do', 'để', 'cho', 'với', 'trong', 'ngoài', 'ở', 'tại', 'của',
+    'các', 'những', 'mọi', 'từng', 'mỗi', 'nếu', 'hễ', 'thì', 'rằng', 'là', 'như', 'bởi'
+  ]);
 
-    const sentences = splitIntoSentences(text);
-    const chunks = [];
-    let currentChunk = [];
-    let currentWordCount = 0;
-
-    sentences.forEach(sentence => {
-      const sentenceWordCount = countWords(sentence);
-      if (sentenceWordCount === 0) return;
-
-      if (sentenceWordCount > maxWords) {
-        // If a single sentence is longer than maxWords, push current chunk first
-        if (currentChunk.length > 0) {
-          chunks.push(currentChunk.join(' '));
-          currentChunk = [];
-          currentWordCount = 0;
-        }
-
-        // Split long sentence by word slices
-        const units = sentence.split(/\s+/).filter(u => u.length > 0);
-        let subChunk = [];
-        let subCount = 0;
-        units.forEach(u => {
-          const uCount = countWords(u);
-          if (subCount + uCount <= maxWords) {
-            subChunk.push(u);
-            subCount += uCount;
-          } else {
-            if (subChunk.length > 0) {
-              chunks.push(subChunk.join(' '));
-            }
-            subChunk = [u];
-            subCount = uCount;
-          }
-        });
-        if (subChunk.length > 0) {
-          if (subCount < minWords && chunks.length > 0) {
-            chunks[chunks.length - 1] += ' ' + subChunk.join(' ');
-          } else {
-            currentChunk = subChunk;
-            currentWordCount = subCount;
-          }
-        }
-      } else if (currentWordCount + sentenceWordCount <= maxWords) {
-        currentChunk.push(sentence);
-        currentWordCount += sentenceWordCount;
-      } else {
-        if (currentChunk.length > 0) {
-          chunks.push(currentChunk.join(' '));
-        }
-        currentChunk = [sentence];
-        currentWordCount = sentenceWordCount;
-      }
-    });
-
-    if (currentChunk.length > 0) {
-      if (currentWordCount < minWords && chunks.length > 0) {
-        chunks[chunks.length - 1] += ' ' + currentChunk.join(' ');
-      } else {
-        chunks.push(currentChunk.join(' '));
-      }
-    }
-
-    // Merge any remaining short chunk < minWords
+  // Helper: Split single oversized clause without leaving dangling words at break
+  function splitLongClause(clause, minWords, maxWords) {
+    const words = clause.split(/\s+/).filter(Boolean);
     const result = [];
-    for (let i = 0; i < chunks.length; i++) {
-      const c = chunks[i];
-      const cnt = countWords(c);
-      if (cnt < minWords && result.length > 0) {
-        result[result.length - 1] += ' ' + c;
+    let current = [];
+    let currentCount = 0;
+
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      const wCount = countWords(w);
+
+      if (currentCount + wCount <= maxWords) {
+        current.push(w);
+        currentCount += wCount;
       } else {
-        result.push(c);
+        if (current.length > 1) {
+          const lastW = current[current.length - 1].toLowerCase().replace(/[^\p{L}]/gu, '');
+          if (DANGLING_END_WORDS.has(lastW) && currentCount - 1 >= minWords) {
+            const popped = current.pop();
+            currentCount -= countWords(popped);
+            i--;
+            result.push(current.join(' '));
+            current = [];
+            currentCount = 0;
+            continue;
+          }
+        }
+        if (current.length > 0) {
+          result.push(current.join(' '));
+        }
+        current = [w];
+        currentCount = wCount;
       }
     }
 
-    return result.filter(c => c.trim().length > 0);
+    if (current.length > 0) {
+      result.push(current.join(' '));
+    }
+    return result;
   }
 
-  // Split by Character Limit
-  function splitByCharCount(text, maxChars) {
-    const sentences = splitIntoSentences(text);
-    const chunks = [];
-    let currentChunk = '';
-
-    sentences.forEach(sentence => {
-      if (sentence.length > maxChars) {
-        if (currentChunk.trim()) {
-          chunks.push(currentChunk.trim());
-          currentChunk = '';
-        }
-        // Break long sentence by words
-        const words = sentence.split(/\s+/);
-        let temp = '';
-        words.forEach(w => {
-          if ((temp + ' ' + w).trim().length <= maxChars) {
-            temp = (temp + ' ' + w).trim();
-          } else {
-            if (temp) chunks.push(temp);
-            temp = w;
-          }
-        });
-        if (temp) currentChunk = temp;
-      } else if ((currentChunk + ' ' + sentence).trim().length <= maxChars) {
-        currentChunk = (currentChunk + ' ' + sentence).trim();
-      } else {
-        if (currentChunk.trim()) {
-          chunks.push(currentChunk.trim());
-        }
-        currentChunk = sentence;
-      }
-    });
-
-    if (currentChunk.trim()) {
-      chunks.push(currentChunk.trim());
-    }
-
-    return chunks;
+  // Split by Word Limit with Smart Boundary Preservation and Minimum Word Threshold
+  function splitByWordCount(text, minWords, maxWords) {
+    return splitByWordsAndPunctuation(text, minWords, maxWords, true);
   }
 
   // Split by Word Limit while respecting punctuation boundaries (. ! ? … ; : ,) and minWords
@@ -564,88 +493,99 @@ document.addEventListener('DOMContentLoaded', () => {
     minWords = Math.max(1, parseInt(minWords) || 1);
     maxWords = Math.max(minWords, parseInt(maxWords) || 25);
 
+    // Splitting pattern into natural grammatical breath units
     const regex = includeCommas
       ? /([^.!?…;:,\n]+[.!?…;:,\n]*["'”’»\)]*)(\s+|$)/g
       : /([^.!?…;:\n]+[.!?…;:\n]*["'”’»\)]*)(\s+|$)/g;
 
-    const clauses = [];
+    const rawClauses = [];
     let match;
     while ((match = regex.exec(text)) !== null) {
       const c = match[1].trim();
-      if (c) clauses.push(c);
+      if (c) rawClauses.push(c);
     }
 
-    const chunks = [];
-    let currentChunk = [];
-    let currentWordCount = 0;
-
-    clauses.forEach(clause => {
-      const count = countWords(clause);
-      if (count === 0) return;
-
-      if (currentWordCount + count <= maxWords) {
-        currentChunk.push(clause);
-        currentWordCount += count;
+    const clauses = [];
+    rawClauses.forEach(rc => {
+      const cnt = countWords(rc);
+      if (cnt > maxWords) {
+        clauses.push(...splitLongClause(rc, minWords, maxWords));
       } else {
-        if (currentChunk.length > 0) {
-          chunks.push(currentChunk.join(' '));
-          currentChunk = [];
-          currentWordCount = 0;
-        }
-
-        if (count > maxWords) {
-          const units = clause.split(/\s+/).filter(u => u.length > 0);
-          let subChunk = [];
-          let subCount = 0;
-          units.forEach(u => {
-            const uCount = countWords(u);
-            if (subCount + uCount <= maxWords) {
-              subChunk.push(u);
-              subCount += uCount;
-            } else {
-              if (subChunk.length > 0) {
-                chunks.push(subChunk.join(' '));
-              }
-              subChunk = [u];
-              subCount = uCount;
-            }
-          });
-          if (subChunk.length > 0) {
-            if (subCount < minWords && chunks.length > 0) {
-              chunks[chunks.length - 1] += ' ' + subChunk.join(' ');
-            } else {
-              currentChunk = subChunk;
-              currentWordCount = subCount;
-            }
-          }
-        } else {
-          currentChunk.push(clause);
-          currentWordCount = count;
-        }
+        clauses.push(rc);
       }
     });
 
-    if (currentChunk.length > 0) {
-      if (currentWordCount < minWords && chunks.length > 0) {
-        chunks[chunks.length - 1] += ' ' + currentChunk.join(' ');
-      } else {
-        chunks.push(currentChunk.join(' '));
+    const n = clauses.length;
+    if (n === 0) return [];
+
+    const clauseWordCounts = clauses.map(c => countWords(c));
+
+    // DP table: find the global optimal partition minimizing penalty with hard max constraint
+    const dp = new Array(n + 1).fill(Infinity);
+    const nextSplit = new Array(n + 1).fill(-1);
+
+    dp[n] = 0;
+
+    for (let i = n - 1; i >= 0; i--) {
+      let currentWords = 0;
+      for (let j = i; j < n; j++) {
+        currentWords += clauseWordCounts[j];
+
+        // HARD CONSTRAINT: STRICTLY CANNOT EXCEED maxWords
+        if (currentWords > maxWords) {
+          break;
+        }
+
+        // Penalty function:
+        let penalty = 0;
+        if (currentWords < minWords) {
+          const shortage = minWords - currentWords;
+          penalty = 1000 * (shortage * shortage);
+        } else {
+          const target = Math.min(maxWords, minWords + Math.floor((maxWords - minWords) * 0.7));
+          const diff = Math.abs(currentWords - target);
+          penalty = diff * diff;
+        }
+
+        const totalCost = penalty + dp[j + 1];
+        if (totalCost < dp[i]) {
+          dp[i] = totalCost;
+          nextSplit[i] = j + 1;
+        }
       }
     }
 
-    // Merge any remaining short chunk < minWords
-    const result = [];
+    // Reconstruct chunks
+    const chunks = [];
+    let curr = 0;
+    while (curr < n) {
+      let next = nextSplit[curr];
+      if (next === -1 || next <= curr) {
+        next = curr + 1;
+      }
+      const chunkText = clauses.slice(curr, next).join(' ');
+      chunks.push(chunkText);
+      curr = next;
+    }
+
+    // Final validation: Safe merge for any under-minWords segment ONLY IF it stays <= maxWords
+    const finalChunks = [];
     for (let i = 0; i < chunks.length; i++) {
       const c = chunks[i];
       const cnt = countWords(c);
-      if (cnt < minWords && result.length > 0) {
-        result[result.length - 1] += ' ' + c;
+      if (cnt < minWords && finalChunks.length > 0) {
+        const prev = finalChunks[finalChunks.length - 1];
+        if (countWords(prev) + cnt <= maxWords) {
+          finalChunks[finalChunks.length - 1] = prev + ' ' + c;
+        } else {
+          finalChunks.push(c);
+        }
       } else {
-        result.push(c);
+        finalChunks.push(c);
       }
     }
 
-    return result.filter(c => c.trim().length > 0);
+    return finalChunks.filter(c => c.trim().length > 0);
   }
 
   // Parse single or multiple custom delimiters intelligently (e.g. "|,|.|" or "| , ." or ".,;" or "---, ###" or "\n")
