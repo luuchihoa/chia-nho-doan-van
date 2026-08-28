@@ -182,43 +182,110 @@ def count_words(text: str) -> int:
     words = re.findall(r'[\wÀ-ỹ]+', replaced)
     return len(words)
 
-DANGLING_END_WORDS = {
-    'và', 'hoặc', 'nhưng', 'mà', 'nên', 'vì', 'do', 'để', 'cho', 'với', 'trong', 'ngoài', 'ở', 'tại', 'của',
-    'các', 'những', 'mọi', 'từng', 'mỗi', 'nếu', 'hễ', 'thì', 'rằng', 'là', 'như', 'bởi'
+# Bảng điểm từ ngắt nghỉ ngữ pháp tự nhiên
+PAUSE_KEYWORDS = {
+    'và': 100, 'hoặc': 100, 'hay': 90, 'nhưng': 100, 'mà': 90, 'song': 100,
+    'nên': 100, 'cho nên': 100, 'bởi vậy': 100, 'vì thế': 100, 'do đó': 100,
+    'tuy nhiên': 100, 'đồng thời': 95, 'mặt khác': 95,
+    'vì': 85, 'bởi vì': 90, 'tại vì': 90, 'do': 80,
+    'nếu': 85, 'hễ': 85, 'giá như': 85, 'dù': 85, 'mặc dù': 90, 'tuy': 85,
+    'để': 90, 'nhằm': 90,
+    'khi': 85, 'trong khi': 90, 'sau khi': 90, 'trước khi': 90,
+    'rằng': 75, 'là': 65, 'thì': 70,
+    'với': 50, 'cùng': 50, 'tại': 50, 'ở': 50, 'trong': 50, 'ngoài': 50,
+    'từ': 50, 'đến': 50, 'theo': 55, 'về': 50
 }
 
+DANGLING_END_WORDS = {
+    'và', 'hoặc', 'nhưng', 'mà', 'nên', 'vì', 'do', 'để', 'cho', 'với', 'trong', 'ngoài', 'ở', 'tại', 'của',
+    'các', 'những', 'mọi', 'từng', 'mỗi', 'nếu', 'hễ', 'thì', 'rằng', 'là', 'như', 'bởi', 'ông', 'bà', 'anh', 'chị'
+}
+
+def get_word_pause_score(word: str) -> int:
+    clean = re.sub(r'[^\wÀ-ỹ]', '', word.lower())
+    return PAUSE_KEYWORDS.get(clean, 0)
+
+def find_best_split_point(words: list[str], min_words: int, max_words: int) -> int:
+    n = len(words)
+    cum_counts = [0]
+    for w in words:
+        cum_counts.append(cum_counts[-1] + count_words(w))
+    total_words = cum_counts[n]
+
+    best_idx = -1
+    best_score = -float('inf')
+
+    for i in range(1, n):
+        left_words = cum_counts[i]
+        if left_words > max_words:
+            break
+
+        next_word = words[i]
+        prev_word = words[i - 1]
+
+        prev_clean = re.sub(r'[^\wÀ-ỹ]', '', prev_word.lower())
+        if prev_clean in DANGLING_END_WORDS:
+            continue
+
+        kw_score = get_word_pause_score(next_word)
+        center = total_words / 2
+        dist_from_center = abs(left_words - center)
+        balance_score = 50 - (dist_from_center * 3)
+        min_penalty = -100 if left_words < min_words else 0
+
+        score = kw_score * 2 + balance_score + min_penalty
+        if score > best_score:
+            best_score = score
+            best_idx = i
+
+    if best_idx == -1:
+        closest_dist = float('inf')
+        for i in range(1, n):
+            left_words = cum_counts[i]
+            if left_words > max_words:
+                break
+            prev_clean = re.sub(r'[^\wÀ-ỹ]', '', words[i - 1].lower())
+            if prev_clean not in DANGLING_END_WORDS:
+                dist = abs(left_words - total_words / 2)
+                if dist < closest_dist:
+                    closest_dist = dist
+                    best_idx = i
+        if best_idx == -1:
+            for i in range(1, n):
+                if cum_counts[i] <= max_words:
+                    best_idx = i
+                else:
+                    break
+            if best_idx == -1:
+                best_idx = 1
+
+    return best_idx
+
 def split_long_clause(clause: str, min_words: int, max_words: int) -> list[str]:
-    """Tách mệnh đề quá dài thành các phần nhỏ mà không ngắt cụm từ lơ lửng."""
+    """Tách mệnh đề dài tại các điểm ngắt nghỉ ngữ pháp tự nhiên."""
+    if count_words(clause) <= max_words:
+        return [clause]
+
     words = clause.split()
-    result = []
-    current = []
-    current_count = 0
+    if len(words) <= 1:
+        return [clause]
 
-    for i in range(len(words)):
-        w = words[i]
-        w_cnt = count_words(w)
+    split_idx = find_best_split_point(words, min_words, max_words)
+    part1 = " ".join(words[:split_idx])
+    part2 = " ".join(words[split_idx:])
 
-        if current_count + w_cnt <= max_words:
-            current.append(w)
-            current_count += w_cnt
-        else:
-            if len(current) > 1:
-                last_w = re.sub(r'[^\w]', '', current[-1].lower())
-                if last_w in DANGLING_END_WORDS and current_count - 1 >= min_words:
-                    popped = current.pop()
-                    current_count -= count_words(popped)
-                    result.append(" ".join(current))
-                    current = [popped, w]
-                    current_count = count_words(popped) + w_cnt
-                    continue
-            if current:
-                result.append(" ".join(current))
-            current = [w]
-            current_count = w_cnt
+    res = []
+    if count_words(part1) > max_words:
+        res.extend(split_long_clause(part1, min_words, max_words))
+    else:
+        res.append(part1)
 
-    if current:
-        result.append(" ".join(current))
-    return result
+    if count_words(part2) > max_words:
+        res.extend(split_long_clause(part2, min_words, max_words))
+    else:
+        res.append(part2)
+
+    return res
 
 def split_by_words(text: str, min_words: int = 1, max_words: int = 30, smart_abbrev: bool = True) -> list[str]:
     """Tách theo số từ kết hợp bảo vệ cấu trúc câu và ngưỡng tối thiểu."""

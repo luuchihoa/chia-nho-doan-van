@@ -435,51 +435,126 @@ document.addEventListener('DOMContentLoaded', () => {
     return words ? words.length : 0;
   }
 
+  // Hierarchical pause keyword weights for natural Vietnamese sentence splitting
+  const PAUSE_KEYWORDS = {
+    // Level 1: Major Coordinate & Subordinate Conjunctions
+    'và': 100, 'hoặc': 100, 'hay': 90, 'nhưng': 100, 'mà': 90, 'song': 100,
+    'nên': 100, 'cho nên': 100, 'bởi vậy': 100, 'vì thế': 100, 'do đó': 100,
+    'tuy nhiên': 100, 'đồng thời': 95, 'mặt khác': 95,
+    // Level 2: Cause, Condition, Purpose, Time clauses
+    'vì': 85, 'bởi vì': 90, 'tại vì': 90, 'do': 80,
+    'nếu': 85, 'hễ': 85, 'giá như': 85, 'dù': 85, 'mặc dù': 90, 'tuy': 85,
+    'để': 90, 'nhằm': 90,
+    'khi': 85, 'trong khi': 90, 'sau khi': 90, 'trước khi': 90,
+    // Level 3: Reporting & Discourse markers
+    'rằng': 75, 'là': 65, 'thì': 70,
+    // Level 4: Prepositional phrases
+    'với': 50, 'cùng': 50, 'tại': 50, 'ở': 50, 'trong': 50, 'ngoài': 50,
+    'từ': 50, 'đến': 50, 'theo': 55, 'về': 50
+  };
+
   // Dangling prepositions / conjunctions that should not be left at the end of a chunk
   const DANGLING_END_WORDS = new Set([
     'và', 'hoặc', 'nhưng', 'mà', 'nên', 'vì', 'do', 'để', 'cho', 'với', 'trong', 'ngoài', 'ở', 'tại', 'của',
-    'các', 'những', 'mọi', 'từng', 'mỗi', 'nếu', 'hễ', 'thì', 'rằng', 'là', 'như', 'bởi'
+    'các', 'những', 'mọi', 'từng', 'mỗi', 'nếu', 'hễ', 'thì', 'rằng', 'là', 'như', 'bởi', 'ông', 'bà', 'anh', 'chị'
   ]);
 
-  // Helper: Split single oversized clause without leaving dangling words at break
-  function splitLongClause(clause, minWords, maxWords) {
-    const words = clause.split(/\s+/).filter(Boolean);
-    const result = [];
-    let current = [];
-    let currentCount = 0;
+  function getWordPauseScore(word) {
+    if (!word) return 0;
+    const clean = word.toLowerCase().replace(/[^\p{L}]/gu, '');
+    return PAUSE_KEYWORDS[clean] || 0;
+  }
 
-    for (let i = 0; i < words.length; i++) {
-      const w = words[i];
-      const wCount = countWords(w);
+  function findBestSplitPoint(words, minWords, maxWords) {
+    const n = words.length;
+    const cumCounts = [0];
+    for (let i = 0; i < n; i++) {
+      cumCounts.push(cumCounts[i] + countWords(words[i]));
+    }
+    const totalWords = cumCounts[n];
 
-      if (currentCount + wCount <= maxWords) {
-        current.push(w);
-        currentCount += wCount;
-      } else {
-        if (current.length > 1) {
-          const lastW = current[current.length - 1].toLowerCase().replace(/[^\p{L}]/gu, '');
-          if (DANGLING_END_WORDS.has(lastW) && currentCount - 1 >= minWords) {
-            const popped = current.pop();
-            currentCount -= countWords(popped);
-            i--;
-            result.push(current.join(' '));
-            current = [];
-            currentCount = 0;
-            continue;
-          }
-        }
-        if (current.length > 0) {
-          result.push(current.join(' '));
-        }
-        current = [w];
-        currentCount = wCount;
+    let bestIdx = -1;
+    let bestScore = -Infinity;
+
+    for (let i = 1; i < n; i++) {
+      const leftWords = cumCounts[i];
+      if (leftWords > maxWords) break;
+
+      const nextWord = words[i];
+      const prevWord = words[i - 1];
+
+      const prevClean = prevWord.toLowerCase().replace(/[^\p{L}]/gu, '');
+      if (DANGLING_END_WORDS.has(prevClean)) {
+        continue;
+      }
+
+      const kwScore = getWordPauseScore(nextWord);
+      const center = totalWords / 2;
+      const distFromCenter = Math.abs(leftWords - center);
+      const balanceScore = 50 - (distFromCenter * 3);
+      const minPenalty = leftWords < minWords ? -100 : 0;
+
+      const score = kwScore * 2 + balanceScore + minPenalty;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
       }
     }
 
-    if (current.length > 0) {
-      result.push(current.join(' '));
+    if (bestIdx === -1) {
+      let closestDist = Infinity;
+      for (let i = 1; i < n; i++) {
+        const leftWords = cumCounts[i];
+        if (leftWords > maxWords) break;
+        const prevClean = words[i - 1].toLowerCase().replace(/[^\p{L}]/gu, '');
+        if (!DANGLING_END_WORDS.has(prevClean)) {
+          const dist = Math.abs(leftWords - totalWords / 2);
+          if (dist < closestDist) {
+            closestDist = dist;
+            bestIdx = i;
+          }
+        }
+      }
+      if (bestIdx === -1) {
+        for (let i = 1; i < n; i++) {
+          if (cumCounts[i] <= maxWords) bestIdx = i;
+          else break;
+        }
+        if (bestIdx === -1) bestIdx = 1;
+      }
     }
-    return result;
+
+    return bestIdx;
+  }
+
+  // Helper: Split single oversized clause naturally at grammatical pause points
+  function splitLongClause(clause, minWords, maxWords) {
+    if (countWords(clause) <= maxWords) {
+      return [clause];
+    }
+
+    const words = clause.split(/\s+/).filter(Boolean);
+    if (words.length <= 1) return [clause];
+
+    const splitIdx = findBestSplitPoint(words, minWords, maxWords);
+    const part1 = words.slice(0, splitIdx).join(' ');
+    const part2 = words.slice(splitIdx).join(' ');
+
+    const res = [];
+    if (countWords(part1) > maxWords) {
+      res.push(...splitLongClause(part1, minWords, maxWords));
+    } else {
+      res.push(part1);
+    }
+
+    if (countWords(part2) > maxWords) {
+      res.push(...splitLongClause(part2, minWords, maxWords));
+    } else {
+      res.push(part2);
+    }
+
+    return res;
   }
 
   // Split by Word Limit with Smart Boundary Preservation and Minimum Word Threshold
