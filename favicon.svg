@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#7c3aed" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Rounded Base Icon -->
+  <rect width="64" height="64" rx="16" fill="url(#bg-grad)" />
+  <rect x="1" y="1" width="62" height="62" rx="15" stroke="white" stroke-opacity="0.2" stroke-width="2" />
+  
+  <!-- Top Paragraph Chunk -->
+  <rect x="13" y="14" width="24" height="4.5" rx="2.25" fill="white" />
+  <rect x="41" y="14" width="10" height="4.5" rx="2.25" fill="#38bdf8" />
+  <rect x="13" y="22" width="38" height="4.5" rx="2.25" fill="white" fill-opacity="0.9" />
+
+  <!-- Split Divider Line with Cut Badge -->
+  <path d="M10 32H54" stroke="#c7d2fe" stroke-width="2" stroke-dasharray="3 3" stroke-linecap="round" />
+  <circle cx="32" cy="32" r="5" fill="#1e1b4b" stroke="#818cf8" stroke-width="1.5" />
+  <path d="M30 31L34 33M30 33L34 31" stroke="#38bdf8" stroke-width="1.2" stroke-linecap="round" />
+
+  <!-- Bottom Paragraph Chunk -->
+  <rect x="13" y="38" width="38" height="4.5" rx="2.25" fill="white" fill-opacity="0.9" />
+  <rect x="13" y="45.5" width="22" height="4.5" rx="2.25" fill="white" fill-opacity="0.75" />
+  <rect x="39" y="45.5" width="12" height="4.5" rx="2.25" fill="#34d399" />
+</svg>
